@@ -4,6 +4,10 @@ const PAUSE = 1_500; // This much quiet after speech means the person has finish
 const GIVE_UP = 7_000;
 const LONGEST = 28_000;
 
+// Opus is about ten times smaller than WAV, so it reaches the server much sooner on a slow
+// connection. A browser that cannot record it sends WAV.
+const SMALL = "audio/webm;codecs=opus";
+
 let context;
 const audio = () => (context ??= new AudioContext());
 
@@ -11,18 +15,19 @@ export async function post(path, body) {
   const isSound = body instanceof Blob;
   const response = await fetch(path, {
     method: "POST",
-    headers: { "Content-Type": isSound ? "audio/wav" : "application/json" },
+    headers: { "Content-Type": isSound ? body.type : "application/json" },
     body: isSound ? body : JSON.stringify(body),
   });
   if (!response.ok) throw Object.assign(new Error(`${path} ${response.status}`), { status: response.status });
   return response.json();
 }
 
-/** Listens until a pause. Returns { sound, stop }: sound is a WAV, or null if nobody spoke. */
+/** Listens until a pause. Returns { sound, stop }: sound is a Blob, or null if nobody spoke. */
 export async function listen(onLoudness) {
   await audio().resume();
   const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
-  const recorder = new MediaRecorder(stream);
+  const small = MediaRecorder.isTypeSupported(SMALL);
+  const recorder = new MediaRecorder(stream, small ? { mimeType: SMALL, audioBitsPerSecond: 32_000 } : {});
   const parts = [];
   recorder.ondataavailable = (event) => parts.push(event.data);
   const meter = audio().createAnalyser();
@@ -49,7 +54,8 @@ export async function listen(onLoudness) {
       source.disconnect();
       stream.getTracks().forEach((track) => track.stop());
       try {
-        resolve(spokeAt ? await toWav(new Blob(parts, { type: recorder.mimeType })) : null);
+        if (!spokeAt) return resolve(null);
+        resolve(small ? new Blob(parts, { type: "audio/webm" }) : await toWav(new Blob(parts, { type: recorder.mimeType })));
       } catch (error) { reject(error); }
     };
   });
