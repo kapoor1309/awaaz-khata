@@ -1,7 +1,8 @@
 // The order book itself: plain functions with no screen or network, so they are easy to test.
 const DAY = 86_400_000;
+const MONTHS_EN = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const MONTHS = ["जनवरी", "फ़रवरी", "मार्च", "अप्रैल", "मई", "जून", "जुलाई", "अगस्त", "सितंबर", "अक्टूबर", "नवंबर", "दिसंबर"];
-export const STATUS = { stitching: "सिलाई बाकी", ready: "तैयार", delivered: "दे दिया" };
+const STATUS = ["stitching", "ready", "delivered"];
 
 const two = (n) => String(n).padStart(2, "0");
 export const dayOf = (date) => `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`;
@@ -21,16 +22,21 @@ export function readStamp(value) {
   return date;
 }
 
-export function sayDay(value, now) {
+export function sayDay(value, now, language = "hi") {
   const date = readDay(value);
   if (!date) return "";
   const away = Math.round((date - readDay(dayOf(now))) / DAY);
+  if (language === "en") {
+    const plain = `${date.getDate()} ${MONTHS_EN[date.getMonth()]}`;
+    return { "-1": `Yesterday, ${plain}`, 0: "Today", 1: `Tomorrow, ${plain}` }[away] ?? plain;
+  }
   const plain = `${date.getDate()} ${MONTHS[date.getMonth()]}`;
   return { "-1": `बीते कल, ${plain}`, 0: "आज", 1: `कल, ${plain}`, 2: `परसों, ${plain}` }[away] ?? plain;
 }
 
-export function sayTime(date) {
+export function sayTime(date, language = "hi") {
   const h = date.getHours();
+  if (language === "en") return `${h % 12 || 12}:${two(date.getMinutes())} ${h < 12 ? "AM" : "PM"}`;
   const part = h < 4 ? "रात" : h < 12 ? "सुबह" : h < 16 ? "दोपहर" : h < 20 ? "शाम" : "रात";
   const minutes = date.getMinutes();
   return `${part} ${h % 12 || 12}${minutes ? ` बजकर ${minutes} मिनट` : " बजे"}`;
@@ -131,7 +137,7 @@ export function changeOrder(order, given, now, heard = "") {
       (money(details.price) && !numbers.includes(money(details.price)))) {
     return { order, said, ask: "कितने रुपये? फिर से बताइए।" };
   }
-  if (details.status in STATUS && details.status !== order.status) {
+  if (STATUS.includes(details.status) && details.status !== order.status) {
     next.status = details.status;
     said.push({ stitching: "फिर से सिलाई में लिख दिया", ready: "तैयार लिख दिया", delivered: "दे दिया लिख दिया" }[details.status]);
     if (details.status === "delivered") next.remindAt = "";

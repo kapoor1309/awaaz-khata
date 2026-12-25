@@ -8,14 +8,17 @@ Built for the Sarvam Year-End Hackathon.
 
 1. The tailor says the order in Hindi or Hinglish: "कल नेहा के घर नीला सूट पहुँचाना है, आस्तीन दो इंच छोटी करनी है, 3 बजे याद दिला देना।"
 2. The app writes it down and reads it back. If the work has no size ("थोड़ी ढीली"), it asks how many inches while the customer is still in the shop.
-3. It makes a QR tag for the garment. The worker who stitches scans it and hears the work in their own language: Hindi, Bengali, Gujarati, Marathi, Punjabi, Odia, Tamil, Telugu or Kannada.
+3. It makes a QR tag for the garment. The worker who stitches scans it and hears the work in their own language: Hindi, English, Bengali, Gujarati, Marathi, Punjabi, Odia, Tamil, Telugu or Kannada.
 4. It reminds the tailor on time, and answers questions such as "किसके पैसे बाकी हैं?"
+
+The talking is in Hindi. The screen can be in English or Hindi.
 
 ## Built with Sarvam
 
 - **Saaras** hears the tailor.
 - **Sarvam 105B** turns speech into orders, answers questions, and translates the work for the worker.
-- **Bulbul** reads everything aloud in nine languages.
+- **Mayura** steps in when a translation looks wrong.
+- **Bulbul** reads everything aloud in ten languages.
 
 ## Mistakes it guards against
 

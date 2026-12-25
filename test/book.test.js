@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { changeOrder, cleanDraft, numbersSaid, describeOrders, dueReminders, owed, readBack, readDay, sayDay, sayTime } from "../site/book.js";
 import { packTag, unpackTag } from "../site/tagdata.js";
-import { numbersIn } from "../functions/api/translate.js";
+import { SCREEN } from "../site/words.js";
+import { looksWrong, numbersIn } from "../functions/api/translate.js";
 
 const now = new Date(2026, 11, 25, 22, 0);
 const neha = { number: 1, customer: "नेहा", item: "नीला सूट", work: ["आस्तीन 2 इंच छोटी करनी है"], due: "2026-12-26", place: "home", status: "stitching", price: 500, paid: 200, remindAt: "2026-12-26 15:00" };
@@ -92,4 +93,17 @@ test("a reminder the model forgot is still set", () => {
   assert.equal(at("सुबह 7:30 बजे याद दिलाना"), "2026-12-26 07:30");
   assert.equal(at("आज 5 बजे याद दिलाना"), "2026-12-25 17:00");
   assert.equal(at("3 बजे आएगी"), "");
+});
+test("days and times can be written in English", () => {
+  assert.equal(sayDay("2026-12-26", now, "en"), "Tomorrow, 26 Dec");
+  assert.equal(sayTime(new Date(2026, 11, 26, 15, 5), "en"), "3:05 PM");
+});
+test("both screen languages have the same words", () => {
+  assert.deepEqual(Object.keys(SCREEN.en).sort(), Object.keys(SCREEN.hi).sort());
+});
+test("invented or untranslated answers are caught", () => {
+  assert.equal(looksWrong("नीली शर्ट", "Stitch the neck of the shirt with 2 stitches", "en-IN"), true);
+  assert.equal(looksWrong("लाल ब्लाउज़", "लाल ब्लाउज़", "en-IN"), true);
+  assert.equal(looksWrong("आस्तीन 2 इंच छोटी करनी है", "Shorten the sleeve by 2 inches", "en-IN"), false);
+  assert.equal(looksWrong("आस्तीन 2 इंच छोटी करनी है", "हातोटे २ इंच लहान करा", "mr-IN"), false);
 });

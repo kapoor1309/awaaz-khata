@@ -1,0 +1,41 @@
+// What the screen says, in both languages. The talking itself is always in Hindi.
+const HINDI = {
+  title: "आवाज़ खाता",
+  tagline: "दर्ज़ी की दुकान की याददाश्त, आपकी आवाज़ में।",
+  hint: "बटन दबाइए और बोलिए: “कल नेहा के घर नीला सूट पहुँचाना है, 3 बजे याद दिला देना।”",
+  talk: "बोलिए", listening: "सुन रही हूँ, बोलिए", thinking: "एक पल", you: "आपने कहा",
+  tryOne: "बोलकर देखिए, या यहाँ से आज़माइए:",
+  examples: ["नेहा का नीला सूट है, आस्तीन 2 इंच छोटी करनी है, कल घर पहुँचाना है, 500 रुपये", "राजू की काली पैंट की कमर थोड़ी ढीली करनी है"],
+  isThisRight: "यह लिख लूँ?", saveIt: "ठीक है, लिख लो", dropIt: "रहने दो",
+  whose: "किसका?", whichCloth: "कौन सा कपड़ा?", whatWork: "इसमें क्या काम करना है?", howManyInches: "कितने इंच?",
+  orders: "ऑर्डर", doNow: "अभी करना है", undo: "पिछला बदलाव वापस लें",
+  delivered: "पहुँचा दिया", handedOver: "दे दिया", later: "10 मिनट बाद", newTime: "समय बदलें", newTimeLabel: "नया समय",
+  showTag: "टैग दिखाएँ", tagOld: "काम बदला है, नया टैग लगाइए।", tag: "टैग",
+  tagHelp: "कारीगर इसे फ़ोन से स्कैन करे, तो काम उसकी भाषा में सुनाई देगा।",
+  print: "छापें", open: "खोलकर देखें", close: "बंद करें",
+  toHome: "घर पहुँचाना है", late: "देर हो गई", paidUp: "पैसे पूरे मिल गए", remind: "याद",
+  stitching: "सिलाई बाकी", ready: "तैयार", givenAway: "दे दिया",
+  owed: (n) => `₹${n} बाकी`, count: (n) => `${n} ऑर्डर`, today: (n) => `आज ${n} देने हैं`,
+  reminder: "याद दिला रही हूँ", testing: "जाँच: क्या सुना, क्या समझा", heard: "सुना", reply: "जवाब",
+};
+const ENGLISH = {
+  title: "Awaaz Khata",
+  tagline: "Your tailor shop's memory, in your voice.",
+  hint: "Press the button and say in Hindi: “Kal Neha ke ghar neela suit pahunchana hai, 3 baje yaad dila dena.”",
+  talk: "Speak", listening: "Listening, go ahead", thinking: "One moment", you: "You said",
+  tryOne: "Speak in Hindi, or try one of these:",
+  examples: ["Neha ka neela suit hai, aasteen 2 inch chhoti karni hai, kal ghar pahunchana hai, 500 rupaye", "Raju ki kaali pant ki kamar thodi dheeli karni hai"],
+  isThisRight: "Is this right?", saveIt: "Yes, save it", dropIt: "Discard",
+  whose: "Whose?", whichCloth: "Which garment?", whatWork: "What work does it need?", howManyInches: "how many inches?",
+  orders: "Orders", doNow: "Do this now", undo: "Undo last change",
+  delivered: "Delivered", handedOver: "Handed over", later: "In 10 minutes", newTime: "Change time", newTimeLabel: "New time",
+  showTag: "Show tag", tagOld: "The work changed. Attach a new tag.", tag: "Tag",
+  tagHelp: "When the worker scans this with a phone, it reads the work aloud in their language.",
+  print: "Print", open: "Open it", close: "Close",
+  toHome: "deliver to home", late: "late", paidUp: "Fully paid", remind: "Reminder",
+  stitching: "Not stitched yet", ready: "Ready", givenAway: "Handed over",
+  owed: (n) => `₹${n} due`, count: (n) => (n === 1 ? "1 order" : `${n} orders`), today: (n) => `${n} due today`,
+  reminder: "Reminder", testing: "Testing: what was heard and understood", heard: "Heard", reply: "Reply",
+};
+export const SCREEN = { en: ENGLISH, hi: HINDI };
+export const HINDI_EXAMPLES = HINDI.examples;

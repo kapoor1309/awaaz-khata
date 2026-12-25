@@ -1,10 +1,10 @@
-import { sayDay } from "/book.js";
+import { readDay, sayDay } from "/book.js";
 import { startGarment } from "/pixel.js";
 import { unpackTag } from "/tagdata.js";
 import { post, speak } from "/voice.js";
 
 const LANGUAGES = {
-  "hi-IN": ["हिन्दी", "सब सुनिए"], "bn-IN": ["বাংলা", "সব শুনুন"], "gu-IN": ["ગુજરાતી", "બધું સાંભળો"],
+  "hi-IN": ["हिन्दी", "सब सुनिए"], "en-IN": ["English", "Listen to all"], "bn-IN": ["বাংলা", "সব শুনুন"], "gu-IN": ["ગુજરાતી", "બધું સાંભળો"],
   "mr-IN": ["मराठी", "सगळं ऐका"], "pa-IN": ["ਪੰਜਾਬੀ", "ਸਭ ਸੁਣੋ"], "od-IN": ["ଓଡ଼ିଆ", "ସବୁ ଶୁଣନ୍ତୁ"],
   "ta-IN": ["தமிழ்", "எல்லாம் கேளுங்கள்"], "te-IN": ["తెలుగు", "అన్నీ వినండి"], "kn-IN": ["ಕನ್ನಡ", "ಎಲ್ಲಾ ಕೇಳಿ"],
 };
@@ -42,6 +42,16 @@ function showJobs(shown, sure) {
   }));
 }
 
+function heading(item) {
+  $("title").textContent = `${tag.number}: ${item}`;
+  const code = language ?? "hi-IN";
+  const day = readDay(tag.due);
+  if (!day) return;
+  $("due").textContent = /^(hi|en)/.test(code)
+    ? sayDay(tag.due, new Date(), code.slice(0, 2))
+    : day.toLocaleDateString(code.replace("od-", "or-"), { day: "numeric", month: "long" });
+}
+
 async function choose(code, aloud) {
   language = code;
   localStorage.setItem("tag-language", code);
@@ -49,10 +59,14 @@ async function choose(code, aloud) {
   $("all").hidden = true;
   $("jobs").textContent = "…";
   try {
-    const result = await post("/api/translate", { lines: tag.work, language: code });
+    const result = await post("/api/translate", {
+      lines: [{ kind: "item", text: tag.item }, ...tag.work.map((text) => ({ kind: "work", text }))], language: code,
+    });
     if (language !== code) return;
-    lines = result.lines;
-    showJobs(lines, result.sure);
+    const [item, ...work] = result.lines;
+    lines = work;
+    heading(result.sure[0] ? item : tag.item);
+    showJobs(lines, result.sure.slice(1));
     $("all").textContent = LANGUAGES[code][1];
     $("all").hidden = false;
     if (aloud) await say(lines.join("\n"));
@@ -73,8 +87,7 @@ $("languages").replaceChildren(...Object.entries(LANGUAGES).map(([code, [name]])
 try {
   tag = await unpackTag(location.hash.slice(1));
   garment = startGarment($("garment"), tag.item);
-  $("title").textContent = `${tag.number}: ${tag.item}`;
-  if (tag.due) $("due").textContent = sayDay(tag.due, new Date());
+  heading(tag.item);
   if (language) choose(language, false); else showJobs(tag.work, tag.work.map(() => true));
 } catch {
   $("title").textContent = "यह टैग पढ़ा नहीं गया। दुकान से नया टैग माँगिए।";

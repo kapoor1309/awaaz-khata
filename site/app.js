@@ -1,10 +1,11 @@
 import {
   changeOrder, cleanDraft, dayOf, describeNow, describeOrders, dueReminders, owed, readBack, readDay, readStamp,
-  sayDay, sayTime, stampOf, STATUS,
+  sayDay, sayTime, stampOf,
 } from "/book.js";
 import { drawTitle, orderIcon, startShop } from "/pixel.js";
 import { qrSvg } from "/qr.js";
 import { packTag } from "/tagdata.js";
+import { HINDI_EXAMPLES, SCREEN } from "/words.js";
 import { hush, listen, post, speak } from "/voice.js";
 
 const $ = (id) => document.getElementById(id);
@@ -17,7 +18,53 @@ let listening = null;
 let busy = false;
 let earlier = [];
 const shop = startShop($("shop"));
-drawTitle($("title"), "आवाज़ खाता");
+let language = localStorage.getItem("awaaz-khata-language") === "hi" ? "hi" : "en";
+let text = SCREEN[language];
+
+// Orders are kept as they were said, in Hindi, because the voice and the tags need that.
+// This remembers how each piece is written in English.
+const ENGLISH = "awaaz-khata-english-2";
+const english = JSON.parse(localStorage.getItem(ENGLISH) ?? "{}");
+const asked = new Set();
+const written = (hindi) => (language === "en" ? english[hindi] ?? hindi : hindi);
+
+async function learnEnglish() {
+  const pieces = [draft, ...orders].filter(Boolean).flatMap(({ customer, item, work }) => [
+    { kind: "name", text: customer }, { kind: "item", text: item }, ...work.map((job) => ({ kind: "work", text: job })),
+  ]);
+  const lines = [...new Map(pieces.map((piece) => [piece.text, piece])).values()]
+    .filter(({ text: hindi }) => hindi && !english[hindi] && !asked.has(hindi)).slice(0, 12);
+  if (language !== "en" || !lines.length) return;
+  lines.forEach((line) => asked.add(line.text));
+  try {
+    const result = await post("/api/translate", { lines, language: "en-IN" });
+    // If it looks wrong, keep the Hindi. A wrong inch is worse than a foreign word.
+    lines.forEach((line, i) => { english[line.text] = result.sure[i] ? result.lines[i] : line.text; });
+    localStorage.setItem(ENGLISH, JSON.stringify(english));
+    show();
+  } catch (error) {
+    console.warn("Could not write it in English", error);
+    setTimeout(() => lines.forEach((line) => asked.delete(line.text)), 20_000);
+  }
+}
+
+function chooseLanguage(next) {
+  language = next;
+  text = SCREEN[next];
+  localStorage.setItem("awaaz-khata-language", next);
+  document.documentElement.lang = next;
+  document.title = text.title;
+  drawTitle($("title"), text.title);
+  document.querySelectorAll("#screen-language button").forEach((one) => one.classList.toggle("main", one.dataset.language === next));
+  $("said").textContent = text.hint;
+  if (!busy) micLooks(text.talk);
+  show();
+  showHistory();
+}
+$("screen-language").addEventListener("click", (event) => {
+  const next = event.target.dataset.language;
+  if (next) chooseLanguage(next);
+});
 const announced = new Set();
 
 // The same book may be open in two tabs. Without this, the older one would wipe the newer orders.
@@ -39,12 +86,12 @@ function el(tag, options = {}, ...children) {
   node.append(...children.filter(Boolean));
   return node;
 }
-const button = (text, click, main) => el("button", { textContent: text, click, className: main ? "main" : "" });
+const button = (name, click, main) => el("button", { textContent: name, click, className: main ? "main" : "" });
 
-async function tell(text) {
-  $("said").textContent = text;
+async function tell(reply) {
+  $("said").textContent = reply;
   try {
-    await speak(text, "hi-IN", () => shop.mood("speaking"));
+    await speak(reply, "hi-IN", () => shop.mood("speaking"));
   } catch (error) { console.warn("Could not speak", error); }
   if (!busy) shop.mood("idle");
 }
@@ -108,7 +155,7 @@ function act({ action, details }, heard) {
 }
 
 async function handle(words) {
-  $("said").textContent = `आपने कहा: ${words}`;
+  $("said").textContent = `${text.you}: ${words}`;
   const now = new Date();
   const decision = await post("/api/understand", {
     words, now: describeNow(now), orders: describeOrders(orders, now), draft: draft ? JSON.stringify(draft) : "", earlier,
@@ -134,18 +181,18 @@ function showHistory() {
   if (!TESTING || !turnsKept().length) return;
   const wasOpen = $("history").querySelector("details")?.open ?? false;
   $("history").replaceChildren(el("details", { open: wasOpen },
-    el("summary", { textContent: "जाँच: क्या सुना, क्या समझा" }),
+    el("summary", { textContent: text.testing }),
     ...turnsKept().map((one) => el("div", { className: "turn" },
-      el("div", { textContent: `सुना: ${one.heard}` }),
+      el("div", { textContent: `${text.heard}: ${one.heard}` }),
       el("code", { textContent: `${one.action} ${JSON.stringify(one.details)}` }),
-      el("div", { textContent: `जवाब: ${one.reply}` })))));
+      el("div", { textContent: `${text.reply}: ${one.reply}` })))));
 }
 
 // Talking
 
-function micLooks(text, on) {
+function micLooks(name, on) {
   $("mic").classList.toggle("on", Boolean(on));
-  $("mic").querySelector("span").textContent = text;
+  $("mic").querySelector("span").textContent = name;
   $("mic").style.setProperty("--loud", 0);
 }
 
@@ -158,10 +205,10 @@ $("mic").addEventListener("click", async () => {
   try {
     listening = await listen((loudness) => { $("mic").style.setProperty("--loud", loudness); shop.loudness(loudness); });
     shop.mood("listening");
-    micLooks("सुन रही हूँ, बोलिए", true);
+    micLooks(text.listening, true);
     const sound = await listening.sound;
     listening = null;
-    micLooks("एक पल");
+    micLooks(text.thinking);
     shop.mood("thinking");
     const words = sound && (await post("/api/hear", sound)).words;
     reply = words ? await handle(words) : "कुछ सुनाई नहीं दिया। बटन दबाकर फिर से बोलिए।";
@@ -171,7 +218,7 @@ $("mic").addEventListener("click", async () => {
   } finally {
     listening = null;
     busy = false;
-    micLooks("बोलिए");
+    micLooks(text.talk);
     shop.mood("idle");
   }
   await tell(reply);
@@ -184,11 +231,6 @@ function whatWentWrong(error) {
 }
 
 // For trying the app without a microphone.
-const EXAMPLES = [
-  "नेहा का नीला सूट है, आस्तीन 2 इंच छोटी करनी है, कल घर पहुँचाना है, 500 रुपये",
-  "राजू की काली पैंट की कमर थोड़ी ढीली करनी है",
-];
-
 async function tryExample(words) {
   if (busy) return;
   busy = true;
@@ -205,22 +247,22 @@ function facts(order, now) {
   const late = order.due && order.status !== "delivered" && order.due < dayOf(now);
   const remind = readStamp(order.remindAt);
   return el("div", { className: "facts" },
-    order.status && order.status !== "stitching" && el("span", { className: "ready", textContent: STATUS[order.status] }),
+    order.status && order.status !== "stitching" && el("span", { className: "ready", textContent: order.status === "ready" ? text.ready : text.givenAway }),
     order.due && el("span", {
       className: late ? "late" : "",
-      textContent: `${sayDay(order.due, now)}${order.place === "home" ? ", घर पहुँचाना है" : ""}${late ? " (देर हो गई)" : ""}`,
+      textContent: `${sayDay(order.due, now, language)}${order.place === "home" ? `, ${text.toHome}` : ""}${late ? ` (${text.late})` : ""}`,
     }),
-    order.price ? el("span", { textContent: owed(order) ? `₹${owed(order)} बाकी` : "पैसे पूरे मिल गए" }) : "",
-    remind && el("span", { textContent: `याद: ${sayDay(dayOf(remind), now)} ${sayTime(remind)}` }),
+    order.price ? el("span", { textContent: owed(order) ? text.owed(owed(order)) : text.paidUp }) : "",
+    remind && el("span", { textContent: `${text.remind}: ${sayDay(dayOf(remind), now, language)}, ${sayTime(remind, language)}` }),
   );
 }
 
 function label(order, now, { extra = [], className = "" } = {}) {
   return el("article", { className: `label ${className}` },
     orderIcon(order.item),
-    el("h3", {}, `${order.customer || "किसका?"}: ${order.item || "कौन सा कपड़ा?"}`,
+    el("h3", {}, `${written(order.customer) || text.whose}: ${written(order.item) || text.whichCloth}`,
       order.number && el("span", { className: "number", textContent: order.number })),
-    order.work.length && el("ul", {}, ...order.work.map((job) => el("li", { textContent: job }))),
+    order.work.length && el("ul", {}, ...order.work.map((job) => el("li", { textContent: written(job) }))),
     facts(order, now), ...extra);
 }
 
@@ -236,16 +278,16 @@ function showReminder(order, now) {
     return "ठीक है, 10 मिनट बाद याद दिलाऊँगी।";
   };
   const picker = el("input", { type: "datetime-local", hidden: true, min: stampOf(now).replace(" ", "T") });
-  picker.setAttribute("aria-label", "नया समय");
+  picker.setAttribute("aria-label", text.newTimeLabel);
   picker.addEventListener("change", () => {
     if (readStamp(picker.value) > new Date()) tell(change({ number: order.number, remind_at: picker.value }));
   });
   return label(order, now, {
     className: "now",
     extra: [el("div", { className: "row" },
-      button(order.place === "home" ? "पहुँचा दिया" : "दे दिया", press(() => change({ number: order.number, status: "delivered" })), true),
-      button("10 मिनट बाद", press(later)),
-      button("समय बदलें", () => { picker.hidden = false; picker.focus(); }),
+      button(order.place === "home" ? text.delivered : text.handedOver, press(() => change({ number: order.number, status: "delivered" })), true),
+      button(text.later, press(later)),
+      button(text.newTime, () => { picker.hidden = false; picker.focus(); }),
     ), picker],
   });
 }
@@ -259,27 +301,34 @@ async function showTag(order) {
   const code = el("div");
   code.innerHTML = qrSvg(link);
   $("sheet").replaceChildren(el("article", { className: "label sheet" },
-    el("h2", { textContent: `टैग ${order.number}: ${order.item}` }),
+    el("h2", { textContent: `${text.tag} ${order.number}: ${written(order.item)}` }),
     code,
-    el("p", { className: "soft", textContent: "कारीगर इसे फ़ोन से स्कैन करे, तो काम उसकी भाषा में सुनाई देगा।" }),
+    el("p", { className: "soft", textContent: text.tagHelp }),
     el("div", { className: "row" },
-      button("छापें", () => print(), true),
-      button("खोलकर देखें", () => open(link, "_blank")),
-      button("बंद करें", () => { openTag = null; show(); }))));
+      button(text.print, () => print(), true),
+      button(text.open, () => open(link, "_blank")),
+      button(text.close, () => { openTag = null; show(); }))));
+}
+
+/** The same question the voice asks, in the language of the screen. */
+function question({ work, unclear }) {
+  const vague = work.find((job) => unclear.startsWith(`${job}:`));
+  return vague ? `${written(vague)}: ${text.howManyInches}` : text.whatWork;
 }
 
 function show() {
+  learnEnglish();
   const now = new Date();
   const reminders = dueReminders(orders, now);
-  $("reminders").replaceChildren(...(reminders.length ? [el("h2", { textContent: "अभी करना है" })] : []),
+  $("reminders").replaceChildren(...(reminders.length ? [el("h2", { textContent: text.doNow })] : []),
     ...reminders.map((order) => showReminder(order, now)));
 
   $("draft").replaceChildren(...(draft ? [
-    el("h2", { textContent: "यह लिख लूँ?" }),
+    el("h2", { textContent: text.isThisRight }),
     label(draft, now, {
       extra: [
-        draft.unclear && el("p", { className: "ask", textContent: draft.unclear }),
-        el("div", { className: "row" }, button("ठीक है, लिख लो", press(saveDraft), true), button("रहने दो", press(dropDraft))),
+        draft.unclear && el("p", { className: "ask", textContent: question(draft) }),
+        el("div", { className: "row" }, button(text.saveIt, press(saveDraft), true), button(text.dropIt, press(dropDraft))),
       ],
     }),
   ] : []));
@@ -292,21 +341,21 @@ function show() {
   const today = active.filter((order) => order.due === dayOf(now) && order.status !== "delivered").length;
   const total = active.reduce((sum, order) => sum + owed(order), 0);
   $("summary").textContent = active.length
-    ? [`${active.length} ऑर्डर`, today && `आज ${today} देने हैं`, total && `₹${total} बाकी`].filter(Boolean).join(", ")
-    : "दर्ज़ी की दुकान की याददाश्त, आपकी आवाज़ में।";
+    ? [text.count(active.length), today && text.today(today), total && text.owed(total)].filter(Boolean).join(", ")
+    : text.tagline;
   shop.orders(active);
   $("examples").replaceChildren(...(orders.length || draft ? [] : [
-    el("p", { textContent: "बोलकर देखिए, या यहाँ से आज़माइए:" }),
-    ...EXAMPLES.map((words) => button(words, () => tryExample(words))),
+    el("p", { textContent: text.tryOne }),
+    ...text.examples.map((shown, i) => button(shown, () => tryExample(HINDI_EXAMPLES[i]))),
   ]));
   $("orders").replaceChildren(
-    ...(undo ? [el("div", { className: "row" }, button("पिछला बदलाव वापस लें", press(() => {
+    ...(undo ? [el("div", { className: "row" }, button(text.undo, press(() => {
       orders = undo; undo = null; save(); show(); return "वापस पहले जैसा कर दिया।";
     })))] : []),
-    ...(active.length ? [el("h2", { textContent: "ऑर्डर" })] : []),
+    ...(active.length ? [el("h2", { textContent: text.orders })] : []),
     ...active.map((order) => label(order, now, {
-      extra: [order.tagOld && el("p", { className: "ask", textContent: "काम बदला है, नया टैग लगाइए।" }),
-        order.work.length && order.status !== "delivered" && el("div", { className: "row" }, button("टैग दिखाएँ", () => {
+      extra: [order.tagOld && el("p", { className: "ask", textContent: text.tagOld }),
+        order.work.length && order.status !== "delivered" && el("div", { className: "row" }, button(text.showTag, () => {
           openTag = order.number;
           orders = orders.map((one) => (one.number === order.number ? { ...one, tagOld: false } : one));
           save(); show();
@@ -320,12 +369,13 @@ function checkReminders() {
   if (!fresh.length || busy) return;
   fresh.forEach((order) => announced.add(order.number));
   show();
-  const text = fresh.map((order) => `याद दिला रही हूँ: ${order.customer}, ${order.item}${order.place === "home" ? ", घर पहुँचाना है" : ""}।`).join(" ");
-  if ("Notification" in window && Notification.permission === "granted") new Notification("आवाज़ खाता", { body: text });
-  tell(text);
+  const reminder = fresh.map((order) => `याद दिला रही हूँ: ${order.customer}, ${order.item}${order.place === "home" ? ", घर पहुँचाना है" : ""}।`).join(" ");
+  if ("Notification" in window && Notification.permission === "granted") {
+    new Notification(text.title, { body: `${text.reminder}: ${fresh.map((order) => `${written(order.customer)}, ${written(order.item)}`).join("; ")}` });
+  }
+  tell(reminder);
 }
 
-show();
-showHistory();
+chooseLanguage(language);
 setInterval(checkReminders, 5_000);
 checkReminders();

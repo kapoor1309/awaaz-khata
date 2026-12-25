@@ -2,6 +2,7 @@ import { BadRequest, callSarvam, handler, LANGUAGES, requireText } from "../sarv
 import { spend } from "../limit.js";
 
 const NAMES = {
+  "en-IN": "English",
   "bn-IN": "Bengali", "gu-IN": "Gujarati", "kn-IN": "Kannada", "mr-IN": "Marathi", "od-IN": "Odia",
   "pa-IN": "Punjabi", "ta-IN": "Tamil", "te-IN": "Telugu",
 };
@@ -16,38 +17,55 @@ export function numbersIn(text) {
   return (plain.match(/\d+(?:[.,/]\d+)?/g) ?? []).sort().join(" ");
 }
 
+/** What to ask for each kind of text. One general request made it invent work out of a bare name. */
+const REQUESTS = {
+  name: (to) => `Write this Hindi name in the letters used for ${to}. Output only the name.`,
+  item: (to) =>
+    `The text is the name of one garment in Hindi. Translate it to ${to}, in that language's own script. ` +
+    "Output only the garment's name, one to four words.",
+  work: (to) =>
+    `You translate a tailor's work instruction from Hindi to simple spoken ${to} for the worker who will stitch ` +
+    "the garment. Words like गला, कमर and बाज़ू are parts of the garment, not of a body. Write it as an instruction " +
+    "to do. Keep every number as the same digits (2 stays 2). Use that language's own script. " +
+    "Add nothing that is not in the text. Output only the translation.",
+};
+
+/** Catches answers that were not translated, or that say much more than the text did. */
+export function looksWrong(line, answer, language) {
+  const words = (text) => text.split(/\s+/).length;
+  const stillHindi = !["hi-IN", "mr-IN"].includes(language) && /\p{Script=Devanagari}/u.test(answer);
+  return !answer || stillHindi || words(answer) > words(line) * 2 + 4 || numbersIn(answer) !== numbersIn(line);
+}
+
 export const onRequestPost = handler(async (request, env) => {
   const { lines, language } = await request.json();
   if (!LANGUAGES.includes(language)) throw new BadRequest("bad language");
   if (!Array.isArray(lines) || !lines.length || lines.length > 12) throw new BadRequest("bad lines");
-  const clean = lines.map((line) => requireText(line, 200));
-  if (language === "hi-IN") return { lines: clean, sure: clean.map(() => true) };
+  const clean = lines.map(({ kind, text }) => {
+    if (!Object.hasOwn(REQUESTS, kind)) throw new BadRequest("bad kind");
+    return { kind, text: requireText(text, 200) };
+  });
+  if (language === "hi-IN") return { lines: clean.map(({ text }) => text), sure: clean.map(() => true) };
 
   await spend(env, request, clean.length * 5);
-  const translated = await Promise.all(clean.map((line) => translate(env, line, language)));
-  return {
-    lines: translated,
-    sure: translated.map((line, i) => numbersIn(line) === numbersIn(clean[i])),
-  };
+  const answers = await Promise.all(clean.map((line) => translate(env, line, language)));
+  return { lines: answers.map(({ text }) => text), sure: answers.map(({ sure }) => sure) };
 });
 
-/** Uses the big model because it knows that गला is a neckline here, and not a throat. */
-async function translate(env, line, language) {
+async function translate(env, { kind, text }, language) {
   const answer = await callSarvam(env, "/v2/chat/completions", {
     model: "sarvam-105b-conversations",
     temperature: 0,
     max_tokens: 200,
-    messages: [
-      {
-        role: "system",
-        content:
-          `You translate a tailor's work instruction from Hindi to simple spoken ${NAMES[language]} for the worker ` +
-          "who will stitch the garment. Words like गला, कमर and बाज़ू are parts of the garment, not of a body. " +
-          "Write it as an instruction to do. Keep every number as the same digits (2 stays 2). " +
-          "Do not leave English words in English letters. Add nothing. Output only the translation, in its own script.",
-      },
-      { role: "user", content: line },
-    ],
+    messages: [{ role: "system", content: REQUESTS[kind](NAMES[language]) }, { role: "user", content: text }],
   });
-  return answer.choices[0].message.content.trim();
+  let result = answer.choices[0].message.content.trim();
+  if (looksWrong(text, result, language)) {
+    // Mayura is slower, but it is made only for translating and does not add things.
+    result = (await callSarvam(env, "/translate", {
+      input: text, source_language_code: "hi-IN", target_language_code: language, model: "mayura:v1", mode: "formal",
+    })).translated_text.trim();
+  }
+  if (language === "en-IN") result = (result[0].toUpperCase() + result.slice(1)).replace(/\.$/, "");
+  return { text: result, sure: !looksWrong(text, result, language) };
 }

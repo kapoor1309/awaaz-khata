@@ -1,19 +1,20 @@
 <!doctype html>
-<html lang="hi">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>आवाज़ खाता</title>
-  <meta name="description" content="दर्ज़ी की दुकान की याददाश्त, आपकी आवाज़ में।">
+  <title>Awaaz Khata</title>
+  <meta name="description" content="A voice order book for tailors, with cloth tags that speak.">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
     <header>
-      <h1><canvas id="title" role="img" aria-label="आवाज़ खाता"></canvas></h1>
+      <div id="screen-language" role="group" aria-label="Screen language"><button data-language="en" lang="en">English</button><button data-language="hi" lang="hi">हिन्दी</button></div>
+      <h1><canvas id="title" role="img" aria-label="Awaaz Khata"></canvas></h1>
       <p id="summary"></p>
     </header>
-    <canvas id="shop" role="img" aria-label="दर्ज़ी की दुकान, जहाँ आपके ऑर्डर टँगे हैं"></canvas>
+    <canvas id="shop" role="img" aria-label="A tailor shop with your orders on the rack"></canvas>
     <section id="examples"></section>
     <section id="reminders" aria-live="assertive"></section>
     <section id="draft"></section>
@@ -22,8 +23,8 @@
     <section id="history"></section>
   </main>
   <div class="talk">
-    <p id="said" aria-live="polite">बटन दबाइए और बोलिए: “कल नेहा के घर नीला सूट पहुँचाना है, 3 बजे याद दिला देना।”</p>
-    <button id="mic" class="main"><i></i><span>बोलिए</span></button>
+    <p id="said" aria-live="polite"></p>
+    <button id="mic" class="main"><i></i><span></span></button>
   </div>
   <script type="module" src="/app.js"></script>
 </body>
