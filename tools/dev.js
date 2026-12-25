@@ -21,7 +21,7 @@ async function answer(request, path) {
     if (request.method !== "POST") return new Response("Use POST", { status: 405 });
     const started = Date.now();
     const module = await import(`../functions/api/${name}.js`);
-    const response = await module.onRequestPost({ request, env: process.env });
+    const response = await module.onRequestPost({ request, env: { ...process.env, LOCAL: "yes" } });
     console.log(`${name} ${response.status} ${Date.now() - started} ms`);
     return response;
   }

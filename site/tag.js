@@ -1,4 +1,5 @@
 import { sayDay } from "/book.js";
+import { startGarment } from "/pixel.js";
 import { unpackTag } from "/tagdata.js";
 import { post, speak } from "/voice.js";
 
@@ -11,11 +12,15 @@ const $ = (id) => document.getElementById(id);
 const done = new Set();
 let tag;
 let lines = [];
+let garment;
 let language = localStorage.getItem("tag-language");
 if (!(language in LANGUAGES)) language = null;
 
 async function say(text) {
-  try { await speak(text, language ?? "hi-IN"); } catch (error) { console.warn("Could not speak", error); }
+  try {
+    await speak(text, language ?? "hi-IN", () => garment.talk(true));
+  } catch (error) { console.warn("Could not speak", error); }
+  garment.talk(false);
 }
 
 function showJobs(shown, sure) {
@@ -67,6 +72,7 @@ $("languages").replaceChildren(...Object.entries(LANGUAGES).map(([code, [name]])
 
 try {
   tag = await unpackTag(location.hash.slice(1));
+  garment = startGarment($("garment"), tag.item);
   $("title").textContent = `${tag.number}: ${tag.item}`;
   if (tag.due) $("due").textContent = sayDay(tag.due, new Date());
   if (language) choose(language, false); else showJobs(tag.work, tag.work.map(() => true));

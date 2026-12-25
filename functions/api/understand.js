@@ -1,4 +1,5 @@
 import { BadRequest, callSarvam, handler, requireText } from "../sarvam.js";
+import { spend } from "../limit.js";
 
 const text = (description) => ({ type: "string", description });
 const number = (description) => ({ type: "number", description });
@@ -61,6 +62,7 @@ export const onRequestPost = handler(async (request, env) => {
   if (typeof draft !== "string" || draft.length > 3_000) throw new BadRequest("bad draft");
   if (!Array.isArray(earlier) || earlier.length > 6) throw new BadRequest("bad history");
 
+  await spend(env, request, 10);
   const ask = (toolChoice) => callSarvam(env, "/v2/chat/completions", {
     model: "sarvam-105b-conversations",
     temperature: 0,
@@ -84,7 +86,9 @@ export const onRequestPost = handler(async (request, env) => {
   });
   let { message } = (await ask("auto")).choices[0];
   // It sometimes says "I am writing it down" without doing so. Then make it really do it.
-  if (!message.tool_calls?.length && /लिख (रही|लेती|देती|लिया|दिया|लूँ|दूँ)/.test(message.content ?? "")) {
+  const claims = /लिख (रही|लेती|देती|लिया|दिया|लूँ|दूँ)|(कर|बदल) (दिया|दी|दिए)|delivered|डिलीवर हो|दर्ज/i;
+  const isQuestion = /\?|क्या |कब |किन |किस|कितन|कौन|हुआ/.test(words);
+  if (!message.tool_calls?.length && !isQuestion && claims.test(message.content ?? "")) {
     ({ message } = (await ask("required")).choices[0]);
   }
   const call = message.tool_calls?.[0]?.function;

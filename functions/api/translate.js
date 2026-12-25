@@ -1,4 +1,5 @@
 import { BadRequest, callSarvam, handler, LANGUAGES, requireText } from "../sarvam.js";
+import { spend } from "../limit.js";
 
 const NAMES = {
   "bn-IN": "Bengali", "gu-IN": "Gujarati", "kn-IN": "Kannada", "mr-IN": "Marathi", "od-IN": "Odia",
@@ -22,6 +23,7 @@ export const onRequestPost = handler(async (request, env) => {
   const clean = lines.map((line) => requireText(line, 200));
   if (language === "hi-IN") return { lines: clean, sure: clean.map(() => true) };
 
+  await spend(env, request, clean.length * 5);
   const translated = await Promise.all(clean.map((line) => translate(env, line, language)));
   return {
     lines: translated,

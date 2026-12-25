@@ -1,3 +1,5 @@
+import { OverLimit } from "./limit.js";
+
 // Talks to Sarvam. The key stays on the server, so the browser never sees it.
 const BASE = "https://api.sarvam.ai";
 
@@ -25,6 +27,7 @@ export function handler(work) {
       return Response.json(await work(request, env));
     } catch (error) {
       if (error instanceof BadRequest) return Response.json({ error: error.message }, { status: 400 });
+      if (error instanceof OverLimit) return Response.json({ error: "limit" }, { status: 429 });
       console.error(error);
       return Response.json({ error: "sarvam" }, { status: 502 });
     }

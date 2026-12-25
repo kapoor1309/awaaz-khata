@@ -14,7 +14,7 @@ export async function post(path, body) {
     headers: { "Content-Type": isSound ? "audio/wav" : "application/json" },
     body: isSound ? body : JSON.stringify(body),
   });
-  if (!response.ok) throw new Error(`${path} ${response.status}`);
+  if (!response.ok) throw Object.assign(new Error(`${path} ${response.status}`), { status: response.status });
   return response.json();
 }
 
@@ -86,7 +86,7 @@ export function hush() {
 }
 
 /** Speaks a text. Resolves when it ends, or at once if something newer is said. */
-export async function speak(text, language = "hi-IN") {
+export async function speak(text, language = "hi-IN", onStart = () => {}) {
   hush();
   const mine = turn;
   const key = language + text;
@@ -99,5 +99,6 @@ export async function speak(text, language = "hi-IN") {
   if (mine !== turn) return;
   player.src = `data:audio/wav;base64,${wav}`;
   await player.play();
+  onStart();
   await new Promise((resolve) => { player.onended = player.onpause = resolve; });
 }

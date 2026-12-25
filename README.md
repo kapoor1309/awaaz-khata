@@ -34,10 +34,20 @@ To scan tags with a phone on the same Wi-Fi, run `npm start -- --wifi`. Anyone o
 
 Run the tests with `npm test`. With the website running, `node tools/check.js` measures how well Hindi sentences are understood.
 
+## Put it online
+
+It runs on Cloudflare Pages, with `site/` as the output folder and a D1 database called `DB`.
+
+1. Run the line in `setup.sql` once in the database's console.
+2. Add `SARVAM_API_KEY` as a secret in the Pages project.
+
+Each visitor and each day has a spending limit, set in `functions/limit.js`. If the database is missing, the website refuses to call Sarvam.
+
 ## Privacy
 
 Orders are kept in the tailor's own browser. The voice, and the list of open orders, go to Sarvam each time the tailor speaks.
 A tag holds only the garment, the work and the date. The customer's name and money are never on it.
+To count usage, the website keeps a scrambled daily code for each visitor, never the address itself, and deletes it the next day the website is used.
 
 ## Not done yet
 

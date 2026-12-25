@@ -2,6 +2,7 @@ import {
   changeOrder, cleanDraft, dayOf, describeNow, describeOrders, dueReminders, owed, readBack, readDay, readStamp,
   sayDay, sayTime, stampOf, STATUS,
 } from "/book.js";
+import { drawTitle, orderIcon, startShop } from "/pixel.js";
 import { qrSvg } from "/qr.js";
 import { packTag } from "/tagdata.js";
 import { hush, listen, post, speak } from "/voice.js";
@@ -15,6 +16,8 @@ let openTag = null;
 let listening = null;
 let busy = false;
 let earlier = [];
+const shop = startShop($("shop"));
+drawTitle($("title"), "आवाज़ खाता");
 const announced = new Set();
 
 // The same book may be open in two tabs. Without this, the older one would wipe the newer orders.
@@ -40,7 +43,10 @@ const button = (text, click, main) => el("button", { textContent: text, click, c
 
 async function tell(text) {
   $("said").textContent = text;
-  try { await speak(text); } catch (error) { console.warn("Could not speak", error); }
+  try {
+    await speak(text, "hi-IN", () => shop.mood("speaking"));
+  } catch (error) { console.warn("Could not speak", error); }
+  if (!busy) shop.mood("idle");
 }
 
 // What each decision does
@@ -150,25 +156,48 @@ $("mic").addEventListener("click", async () => {
   hush();
   let reply;
   try {
-    listening = await listen((loudness) => $("mic").style.setProperty("--loud", loudness));
+    listening = await listen((loudness) => { $("mic").style.setProperty("--loud", loudness); shop.loudness(loudness); });
+    shop.mood("listening");
     micLooks("सुन रही हूँ, बोलिए", true);
     const sound = await listening.sound;
     listening = null;
     micLooks("एक पल");
+    shop.mood("thinking");
     const words = sound && (await post("/api/hear", sound)).words;
     reply = words ? await handle(words) : "कुछ सुनाई नहीं दिया। बटन दबाकर फिर से बोलिए।";
   } catch (error) {
     console.warn(error);
-    reply = error.name === "NotAllowedError"
-      ? "माइक बंद है। ब्राउज़र में माइक की इजाज़त दीजिए।"
-      : "अभी बात नहीं हो पाई। इंटरनेट देखकर फिर से बोलिए।";
+    reply = whatWentWrong(error);
   } finally {
     listening = null;
     busy = false;
     micLooks("बोलिए");
+    shop.mood("idle");
   }
   await tell(reply);
 });
+
+function whatWentWrong(error) {
+  if (error.name === "NotAllowedError") return "माइक बंद है। ब्राउज़र में माइक की इजाज़त दीजिए।";
+  if (error.status === 429) return "आज के लिए इतना ही। कल फिर से बात करेंगे।";
+  return "अभी बात नहीं हो पाई। इंटरनेट देखकर फिर से बोलिए।";
+}
+
+// For trying the app without a microphone.
+const EXAMPLES = [
+  "नेहा का नीला सूट है, आस्तीन 2 इंच छोटी करनी है, कल घर पहुँचाना है, 500 रुपये",
+  "राजू की काली पैंट की कमर थोड़ी ढीली करनी है",
+];
+
+async function tryExample(words) {
+  if (busy) return;
+  busy = true;
+  shop.mood("thinking");
+  let reply;
+  try { reply = await handle(words); } catch (error) { console.warn(error); reply = whatWentWrong(error); }
+  busy = false;
+  await tell(reply);
+}
 
 // The screen
 
@@ -188,6 +217,7 @@ function facts(order, now) {
 
 function label(order, now, { extra = [], className = "" } = {}) {
   return el("article", { className: `label ${className}` },
+    orderIcon(order.item),
     el("h3", {}, `${order.customer || "किसका?"}: ${order.item || "कौन सा कपड़ा?"}`,
       order.number && el("span", { className: "number", textContent: order.number })),
     order.work.length && el("ul", {}, ...order.work.map((job) => el("li", { textContent: job }))),
@@ -264,6 +294,11 @@ function show() {
   $("summary").textContent = active.length
     ? [`${active.length} ऑर्डर`, today && `आज ${today} देने हैं`, total && `₹${total} बाकी`].filter(Boolean).join(", ")
     : "दर्ज़ी की दुकान की याददाश्त, आपकी आवाज़ में।";
+  shop.orders(active);
+  $("examples").replaceChildren(...(orders.length || draft ? [] : [
+    el("p", { textContent: "बोलकर देखिए, या यहाँ से आज़माइए:" }),
+    ...EXAMPLES.map((words) => button(words, () => tryExample(words))),
+  ]));
   $("orders").replaceChildren(
     ...(undo ? [el("div", { className: "row" }, button("पिछला बदलाव वापस लें", press(() => {
       orders = undo; undo = null; save(); show(); return "वापस पहले जैसा कर दिया।";

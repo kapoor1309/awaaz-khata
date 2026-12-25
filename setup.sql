@@ -1,0 +1,1 @@
+CREATE TABLE IF NOT EXISTS usage (day TEXT, who TEXT, paise INTEGER NOT NULL, PRIMARY KEY (day, who));
