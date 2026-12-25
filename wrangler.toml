@@ -1,0 +1,9 @@
+# Settings Cloudflare reads each time the site is updated.
+name = "awaaz-khata"
+pages_build_output_dir = "site"
+compatibility_date = "2026-10-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "awaaz-khata"
+database_id = "c9fa09d2-2561-4603-b06a-9ec0dceef636"
