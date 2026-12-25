@@ -1,0 +1,53 @@
+// Asks Sarvam to understand differently worded sentences and compares with what was meant.
+// The amounts are in digits because Saaras writes them that way. Run it while the website is running:  node tools/check.js
+import { changeOrder, cleanDraft, describeNow, describeOrders } from "../site/book.js";
+const now = new Date(2026, 11, 25, 11, 0);
+const orders = [
+  { number: 1, customer: "नेहा", item: "नीला सूट", work: ["आस्तीन 2 इंच छोटी करनी है"], due: "2026-12-26", place: "home", status: "stitching", price: 500, paid: 200 },
+  { number: 2, customer: "राजू", item: "काली पैंट", work: ["कमर 1 इंच ढीली करनी है"], due: "2026-12-26", place: "shop", status: "ready", price: 150, paid: 150 },
+  { number: 3, customer: "शर्मा जी", item: "शेरवानी", work: ["सिलनी है"], due: "2026-12-28", place: "shop", status: "stitching", price: 3000, paid: 1000 },
+];
+const draft = JSON.stringify({ customer: "मीना", item: "लाल ब्लाउज़", work: ["गला 1 इंच ऊपर करना है"], due: "2026-12-27", place: "shop" });
+const has = (want) => (d) => Object.entries(want).every(([k, v]) => (v instanceof RegExp ? v.test(JSON.stringify(d[k] ?? "")) : d[k] === v));
+const CASES = [
+  ["कल नेहा के घर ब्लू सूट डिलीवर करना है। मुझे 3 बजे याद दिला देना।", "write_order|change_order", has({ remindAt: "2026-12-26 15:00" })],
+  ["सीमा का हरा लहंगा आया है, लंबाई 2 इंच कम करनी है, परसों तक चाहिए, 400 रुपये", "write_order", has({ customer: /सीमा/, due: "2026-12-27", price: 400, work: /2 इंच/ })],
+  ["पूजा की कुर्ती है, थोड़ी ढीली करनी है", "write_order", has({ unclear: /कितन/ })],
+  ["मोहन की शर्ट का कॉलर बदलना है सोमवार को देनी है 100 रुपये एडवांस दिए 250 में से", "write_order", has({ due: "2026-12-28", price: 250, paid: 100 })],
+  ["हाँ एकदम सही है", "save_draft", null, draft],
+  ["नहीं नहीं, 1 नहीं 2 इंच ऊपर", "write_order", has({ customer: /मीना/, work: /2 इंच/, due: "2026-12-27" }), draft],
+  ["अरे छोड़ो, वो नहीं करवाएगी", "drop_draft", null, draft],
+  ["राजू अपनी पैंट ले गया", "change_order", has({ number: 2, status: "delivered" })],
+  ["नेहा वाला बन गया", "change_order", has({ number: 1, status: "ready" })],
+  ["शर्मा जी 500 और दे गए", "change_order", has({ number: 3, paid: 1500 })],
+  ["नेहा ने 150 रुपये दिए हैं", "change_order", has({ number: 1, paid: 350 })],
+  ["शर्मा जी ने पूरा हिसाब कर दिया", "change_order", has({ number: 3, paid: 3000 })],
+  ["रीना के सूट की आस्तीन 1.5 इंच छोटी करनी है", "write_order", has({ work: /1\.5 इंच/ })],
+  ["शर्मा जी को 29 को चाहिए अब", "change_order", has({ number: 3, due: "2026-12-29" })],
+  ["कल किन किन की डिलीवरी है?", "say", has({ text: /नेहा.*राजू|राजू.*नेहा/ })],
+  ["नेहा का सूट रेडी हुआ?", "say", has({ text: /नहीं|बाकी|अभी/ })],
+  ["किसके पैसे बाकी हैं?", "say", (d) => /नेहा/.test(d.text) && /शर्मा/.test(d.text) && !/राजू[^।]*बाकी(?! नहीं)/.test(d.text)],
+  ["टोटल कितना पैसा आना है", "say", has({ text: /2,?300|तेईस सौ|दो हज़ार तीन सौ/ })],
+  ["कविता का सूट कब देना है?", "say", has({ text: /नहीं/ })],
+];
+const url = `http://localhost:${process.env.PORT ?? 8790}/api/understand`;
+let right = 0;
+const times = [];
+async function run([words, action, fits, draftNow = ""]) {
+  const start = Date.now();
+  const response = await fetch(url, { method: "POST", body: JSON.stringify({ words, now: describeNow(now), orders: describeOrders(orders, now), draft: draftNow, earlier: [] }) });
+  const got = await response.json();
+  // Judge what the app would really write, after its own checks.
+  if (got.action === "write_order") got.details = cleanDraft(got.details, now, words, draftNow ? JSON.parse(draftNow) : null);
+  if (got.action === "change_order") {
+    const order = orders.find(({ number }) => number === got.details.number);
+    if (order) got.details = changeOrder(order, got.details, now, words).order;
+  }
+  times.push(Date.now() - start);
+  const ok = action.split("|").includes(got.action) && (!fits || fits(got.details));
+  if (ok) right++; else console.log("WRONG", words, "\n     ", JSON.stringify(got));
+}
+const queue = [...CASES];
+await Promise.all([1, 2, 3].map(async () => { while (queue.length) await run(queue.shift()); }));
+times.sort((a, b) => a - b);
+console.log(`Right ${right} of ${CASES.length}. Middle ${times[times.length >> 1]} ms, slowest ${times.at(-1)} ms`);

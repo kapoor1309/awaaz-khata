@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="hi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>आवाज़ खाता</title>
+  <meta name="description" content="दर्ज़ी की दुकान की याददाश्त, आपकी आवाज़ में।">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+    <h1>आवाज़ खाता</h1>
+    <p class="soft" id="summary"></p>
+    <section id="reminders" aria-live="assertive"></section>
+    <section id="draft"></section>
+    <section id="sheet"></section>
+    <section id="orders"></section>
+    <section id="history"></section>
+  </main>
+  <div class="talk">
+    <p id="said" aria-live="polite">बटन दबाइए और बोलिए: “कल नेहा के घर नीला सूट पहुँचाना है, 3 बजे याद दिला देना।”</p>
+    <button id="mic" class="main"><i></i><span>बोलिए</span></button>
+  </div>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

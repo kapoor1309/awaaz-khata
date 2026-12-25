@@ -1,0 +1,45 @@
+# Awaaz Khata
+
+An order book for small tailor shops in India that you talk to, and cloth tags that talk back.
+
+Built for the Sarvam Year-End Hackathon.
+
+## What it does
+
+1. The tailor says the order in Hindi or Hinglish: "कल नेहा के घर नीला सूट पहुँचाना है, आस्तीन दो इंच छोटी करनी है, 3 बजे याद दिला देना।"
+2. The app writes it down and reads it back. If the work has no size ("थोड़ी ढीली"), it asks how many inches while the customer is still in the shop.
+3. It makes a QR tag for the garment. The worker who stitches scans it and hears the work in their own language: Hindi, Bengali, Gujarati, Marathi, Punjabi, Odia, Tamil, Telugu or Kannada.
+4. It reminds the tailor on time, and answers questions such as "किसके पैसे बाकी हैं?"
+
+## Built with Sarvam
+
+- **Saaras** hears the tailor.
+- **Sarvam 105B** turns speech into orders, answers questions, and translates the work for the worker.
+- **Bulbul** reads everything aloud in nine languages.
+
+## Mistakes it guards against
+
+- An amount of money is written only if the tailor said that number. Otherwise it asks again.
+- If a number changes in translation, the tag also shows the tailor's own words.
+- The last change to a saved order can be undone.
+
+## Run it
+
+You need Node.js 22 or newer and a Sarvam API key. There is nothing else to install.
+
+1. Copy `.env.example` to `.env` and add your key.
+2. Run `npm start` and open http://localhost:8790.
+
+To scan tags with a phone on the same Wi-Fi, run `npm start -- --wifi`. Anyone on that Wi-Fi can then use your key through the website, so only do this at home.
+
+Run the tests with `npm test`. With the website running, `node tools/check.js` measures how well Hindi sentences are understood.
+
+## Privacy
+
+Orders are kept in the tailor's own browser. The voice, and the list of open orders, go to Sarvam each time the tailor speaks.
+A tag holds only the garment, the work and the date. The customer's name and money are never on it.
+
+## Not done yet
+
+- Reminders work only while the page is open.
+- Clearing the browser's data deletes the orders. There is no backup.

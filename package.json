@@ -1,0 +1,1 @@
+{ "name": "awaaz-khata", "private": true, "type": "module", "scripts": { "start": "node tools/dev.js", "test": "node --test" } }
