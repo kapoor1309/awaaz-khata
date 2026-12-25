@@ -4,6 +4,8 @@ An order book for small tailor shops in India that you talk to, and cloth tags t
 
 Built for the Sarvam Year-End Hackathon.
 
+**Try it: https://awaaz-khata.pages.dev**
+
 ## What it does
 
 1. The tailor says the order in Hindi or Hinglish: "कल नेहा के घर नीला सूट पहुँचाना है, आस्तीन दो इंच छोटी करनी है, 3 बजे याद दिला देना।"
