@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { changeOrder, changeOrders, cleanDraft, numbersSaid, describeOrders, dueReminders, groupByDay, isSomeoneElse, isYes, LISTS, onlyNewGarments, ordersFrom, owed, readBack, readDay, sayDay, sayDue, sayReminder, sayTime, timesSaid } from "../site/book.js";
+import { changeOrder, changeOrders, cleanDraft, daySaid, numbersSaid, describeOrders, dueReminders, groupByDay, isSomeoneElse, isYes, LISTS, onlyNewGarments, ordersFrom, owed, readBack, readDay, sayDay, sayDue, sayReminder, sayTime, timesSaid } from "../site/book.js";
 import { packTag, unpackTag } from "../site/tagdata.js";
 import { STORY, VOICES } from "../site/story.js";
 import { SCREEN } from "../site/words.js";
@@ -321,4 +321,14 @@ test("the delivery time is read back, listed, changed and counts as late", () =>
 test("a reminder says by when", () => {
   assert.equal(sayReminder({ ...neha, dueTime: "17:00" }, now), "याद दिला रही हूँ: नेहा, नीला सूट, कल, 26 दिसंबर शाम 5 बजे घर पहुँचाना है।");
   assert.equal(sayReminder({ ...neha, due: "", place: "shop" }, now), "याद दिला रही हूँ: नेहा, नीला सूट।");
+});
+test("kal is always tomorrow for a delivery", () => {
+  const said = "कल नेहा के घर नीला सूट पहुँचाना है। आस्तीन 2 इंच छोटी करनी है। 500 रुपये, मुझे 3 बजे याद दिला देना।";
+  const draft = cleanDraft({ customer: "नेहा", garments: [{ item: "नीला सूट" }], due: "2026-12-27", remind_at: "2026-12-26 15:00" }, eleven, said);
+  assert.deepEqual([draft.due, draft.remindAt], ["2026-12-26", "2026-12-26 15:00"]);
+  const day = (words) => daySaid(words, eleven);
+  assert.equal(day("परसों देना है, कल याद दिलाना"), "2026-12-27");
+  assert.equal(day("आज शाम 5 बजे तक चाहिए"), "2026-12-25");
+  for (const words of ["सोमवार को देना है", "कल की जगह परसों देना है", "कल देना था", "कल याद दिला देना", "300 रुपये"]) assert.equal(day(words), "", words);
+  assert.equal(changeOrder({ ...neha, due: "2026-12-30" }, { due: "2026-12-27" }, eleven, "नेहा का सूट कल देना है").order.due, "2026-12-26");
 });

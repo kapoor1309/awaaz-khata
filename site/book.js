@@ -140,6 +140,22 @@ export function timesSaid(said) {
   });
 }
 
+const DAYS = { आज: 0, कल: 1, परसों: 2 };
+/** The delivery day if she said it as आज, कल or परसों. The model once made कल the day after tomorrow. */
+export function daySaid(said, now) {
+  const text = said.normalize("NFC").replace(/(याद|रिमाइंडर)\s+(?:\S+\s+)?(?:देना|दे देना|दे दो|दीजिए|दीजिएगा)/g, "$1");
+  const days = new Set();
+  for (const part of text.split(/[,।.?!]|\sऔर\s/)) {
+    if (!HAND_OVER.test(part) || REMIND.test(part) || /(?<!\p{L})(था|थी|थे)(?!\p{L})/u.test(part)) continue;
+    // With a date or a weekday as well, it is not clear which one counts.
+    if (/तारीख|सोमवार|मंगलवार|बुधवार|गुरुवार|शुक्रवार|शनिवार|रविवार|जगह|बजाय|नहीं/.test(part)) return "";
+    for (const word of part.split(/[^\p{L}\p{M}]+/u)) {
+      for (const [name, add] of Object.entries(DAYS)) if (word === name.normalize("NFC")) days.add(add);
+    }
+  }
+  return days.size === 1 ? dayOf(new Date(now.getFullYear(), now.getMonth(), now.getDate() + [...days][0])) : "";
+}
+
 const readTime = (value) => /^([01]\d|2[0-3]):[0-5]\d$/.exec(value ?? "")?.[0] ?? "";
 const sameClock = (a, b) => a.slice(3) === b.slice(3) && a.slice(0, 2) % 12 === b.slice(0, 2) % 12;
 
@@ -194,7 +210,7 @@ export const isLate = (order, now) => Boolean(order.due) && isHere(order) &&
 export function cleanDraft(details, now, said = "", before = null) {
   // Whatever the model did not repeat stays as it was, unless she is taking something back.
   const keep = before && !CORRECTING.test(said) ? before : null;
-  const dueDay = readDay(details.due) ? details.due : keep?.due ?? "";
+  const dueDay = daySaid(said, now) || (readDay(details.due) ? details.due : keep?.due ?? "");
   const due = readDay(dueDay);
   const dueTime = dueTimeFor(details.due_time, said, before) || (keep?.dueTime ?? "");
   const remind = reminderFor(details.remind_at, due, said, now, dueTime, before);
@@ -371,6 +387,7 @@ export function changeOrder(order, given, now, heard = "", amountChecked = false
   // The model sometimes repeats what is already written. Only real changes count.
   const details = { ...given };
   if (money(details.price) === order.price) delete details.price;
+  if (details.due) details.due = daySaid(heard, now) || details.due;
   if (details.due === order.due) delete details.due;
   if (details.remind_at === order.remindAt) delete details.remind_at;
   if (JSON.stringify(details.work) === JSON.stringify(order.work)) delete details.work;

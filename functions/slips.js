@@ -17,14 +17,15 @@ function nothingChanged(details, before, words) {
   return facts(details) === facts(before);
 }
 
+const SAME = "It repeated the draft unchanged, but the message changes something. In '1 नहीं 2' the right number is 2.";
+
 /** What was said but is missing from the written order. Null if nothing is. */
 export function whatSlipped(details, words, before = null) {
   const { garments } = details;
-  if (nothingChanged(details, before, words)) {
-    return { wrongGarment: false, note: "It repeated the draft unchanged, but the message corrects a number in it. In '1 नहीं 2' the right number is 2." };
-  }
   // "Put it in the same order as the shirt" names the shirt only to point at it.
-  if (CORRECTING.test(plain(words)) || /उसी/.test(words)) return null;
+  if (CORRECTING.test(plain(words)) || /उसी/.test(words)) {
+    return nothingChanged(details, before, words) ? { wrongGarment: false, note: SAME } : null;
+  }
   const list = Array.isArray(garments) ? garments : [];
   const heard = tokens(words);
   const items = new Set(list.flatMap((one) => tokens(one?.item)));
@@ -33,13 +34,15 @@ export function whatSlipped(details, words, before = null) {
   const named = heard.filter((word) => GARMENTS.has(word));
   const missing = [...named.filter((word) => !items.has(word)), ...heard.filter((word) => COLOUR.test(word) && !all.has(word))];
   const noWork = heard.some((word) => JOB.test(word)) && !list.some((one) => [one?.work].flat().some(Boolean));
-  if (!missing.length && !noWork) return null;
+  const same = nothingChanged(details, before, words);
+  if (!missing.length && !noWork && !same) return null;
   return {
     // Not one garment that was named is in the order, so it is about something else.
     wrongGarment: named.length > 0 && !named.some((word) => items.has(word)),
     note: [
       missing.length ? `These spoken words are missing from the garments: ${[...new Set(missing)].join(", ")}.` : "",
       noWork ? "The work that was spoken is missing." : "",
+      same ? SAME : "",
     ].filter(Boolean).join(" "),
   };
 }

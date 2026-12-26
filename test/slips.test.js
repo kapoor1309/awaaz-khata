@@ -29,3 +29,7 @@ test("a correction that changed nothing is caught", () => {
   assert.equal(whatSlipped(fixed, "नहीं नहीं, 1 नहीं 2 इंच ऊपर", before), null);
   assert.equal(whatSlipped({ ...same, remind_at: "2026-12-27 17:00" }, "5 बजे याद दिलाना", before), null);
 });
+test("another garment is not hidden behind an unchanged draft", () => {
+  const before = { ...order("नीली शर्ट", "कॉलर बदलना है"), due: "" };
+  assert.equal(whatSlipped(before, "सीमा का हरा लहंगा है, लंबाई 2 इंच कम करनी है", before).wrongGarment, true);
+});
