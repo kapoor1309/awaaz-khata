@@ -24,20 +24,25 @@ Built for the Sarvam Year-End Hackathon.
 1. The tailor says the order in Hindi or Hinglish: "कल नेहा के घर नीला सूट पहुँचाना है, आस्तीन दो इंच छोटी करनी है, 3 बजे याद दिला देना।"
 2. The app writes it down and reads it back. If the work has no size ("थोड़ी ढीली"), it asks how many inches while the customer is still in the shop.
 3. It makes a QR tag for the garment. The worker who stitches scans it and hears the work in their own language: Hindi, English, Bengali, Gujarati, Marathi, Punjabi, Odia, Tamil, Telugu or Kannada.
-4. It reminds the tailor on time, and answers questions such as "किसके पैसे बाकी हैं?"
+4. It keeps orders under the day they were taken or the day they are due, with the time, the words that were said and every later change.
+5. It reminds the tailor on time, and answers questions such as "किसके पैसे बाकी हैं?"
 
 The talking is in Hindi. The screen can be in English or Hindi.
 
 ## Built with Sarvam
 
 - **Saaras** hears the tailor.
-- **Sarvam 105B** turns speech into orders, answers questions, and translates the work for the worker.
-- **Mayura** steps in when a translation looks wrong.
+- **Sarvam 105B** turns speech into orders, answers questions, and writes names and garments in other languages.
+- **Sarvam Translate** turns the work into the worker's language, and **Mayura** steps in when a translation looks wrong.
 - **Bulbul** reads everything aloud in ten languages.
 
 ## Mistakes it guards against
 
 - An amount of money is written only if the tailor said that number. Otherwise it asks again.
+- Tailoring words that translators get wrong are swapped first. मोहरी (leg opening) used to become "mustard seeds".
+- One customer can have several garments, each with its own price, tag and status. A garment, colour or job that was said but not written makes it look again.
+- A delivery time and a reminder are kept apart, and a time nobody said is never written.
+- Removed orders are kept in their own list and can be brought back.
 - If a number changes in translation, the tag also shows the tailor's own words.
 - The last change to a saved order can be undone.
 

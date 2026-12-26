@@ -264,7 +264,7 @@ export function startShop(canvas) {
     orders: (list) => {
       list.forEach(({ number }) => { if (!arrived.has(number)) arrived.set(number, first ? -99 : now); });
       first = false;
-      rack = list.filter((order) => order.status !== "delivered");
+      rack = list.filter((order) => order.status !== "delivered" && order.status !== "cancelled");
     },
   };
 }

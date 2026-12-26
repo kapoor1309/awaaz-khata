@@ -1,6 +1,6 @@
 import {
-  changeOrder, cleanDraft, dayOf, describeNow, describeOrders, dueReminders, owed, readBack, readDay, readStamp,
-  sayDay, sayTime, stampOf,
+  changeOrders, cleanDraft, dayOf, describeNow, describeOrders, dueReminders, groupByDay, isHere, isLate, isSomeoneElse, isYes, LISTS, namesAnother, onlyNewGarments, ordersFrom, owed, readBack, sayDue, sayReminder,
+  readStamp, sayDay, sayTime, stampOf,
 } from "/book.js";
 import { drawTitle, orderIcon, startShop } from "/pixel.js";
 import { qrSvg } from "/qr.js";
@@ -13,25 +13,28 @@ const saved = JSON.parse(localStorage.getItem("awaaz-khata") ?? "null") ?? { ord
 let { orders, next } = saved;
 let draft = null;
 let undo = null;
-let openTag = null;
+let openTags = []; // Numbers of the orders whose tags are on the screen.
 let listening = null;
 let busy = false;
 let earlier = [];
+let list = "open";
+let by = localStorage.getItem("awaaz-khata-by") === "due" ? "due" : "taken";
+const opened = new Set(); // Orders whose full record is unfolded.
 const shop = startShop($("shop"));
 let language = localStorage.getItem("awaaz-khata-language") === "hi" ? "hi" : "en";
 let text = SCREEN[language];
 
 // Orders are kept as they were said, in Hindi, because the voice and the tags need that.
 // This remembers how each piece is written in English.
-const ENGLISH = "awaaz-khata-english-2";
+const ENGLISH = "awaaz-khata-english-5";
 const english = JSON.parse(localStorage.getItem(ENGLISH) ?? "{}");
 const asked = new Set();
 const written = (hindi) => (language === "en" ? english[hindi] ?? hindi : hindi);
 
 async function learnEnglish() {
-  const pieces = [draft, ...orders].filter(Boolean).flatMap(({ customer, item, work }) => [
+  const pieces = [{ kind: "name", text: draft?.customer }, ...[...(draft?.garments ?? []), ...orders].flatMap(({ customer, item, work }) => [
     { kind: "name", text: customer }, { kind: "item", text: item }, ...work.map((job) => ({ kind: "work", text: job })),
-  ]);
+  ])];
   const lines = [...new Map(pieces.map((piece) => [piece.text, piece])).values()]
     .filter(({ text: hindi }) => hindi && !english[hindi] && !asked.has(hindi)).slice(0, 12);
   if (language !== "en" || !lines.length) return;
@@ -100,10 +103,13 @@ async function tell(reply) {
 
 // What each decision does
 
+const finishFirst = () => `पहले ${draft.customer} का ऑर्डर पूरा कर लें। उसे लिख लूँ?`;
+
 function writeOrder(details, heard) {
-  draft = cleanDraft(details, new Date(), heard, draft);
-  openTag = null;
-  if (!draft.customer || !draft.item) {
+  if (isSomeoneElse(details, draft, heard)) return finishFirst();
+  draft = cleanDraft(onlyNewGarments(details, orders, draft, heard), new Date(), heard, draft);
+  openTags = [];
+  if (!draft.customer || !draft.garments.length) {
     const missing = draft.customer ? "कौन सा कपड़ा है?" : "किसका कपड़ा है?";
     show();
     return missing;
@@ -113,17 +119,20 @@ function writeOrder(details, heard) {
 }
 
 function saveDraft() {
-  if (!draft?.customer || !draft.item) return "अभी कुछ लिखने को नहीं है।";
-  const { unclear, ...order } = draft;
-  orders = [...orders, { ...order, number: next, status: "stitching" }];
-  openTag = order.work.length ? next : null;
-  next++;
+  if (!draft?.customer || !draft.garments.length) return "अभी कुछ लिखने को नहीं है।";
+  const fresh = ordersFrom(draft, next);
+  const later = /price|split/.test(draft.unclear?.what) ? " बाकी दाम बाद में बता दीजिए।" : "";
+  list = "open";
+  orders = [...orders, ...fresh];
+  openTags = fresh.filter(({ work }) => work.length).map(({ number }) => number);
+  next += fresh.length;
   draft = null;
   undo = null;
   save();
   show();
-  if (order.remindAt && "Notification" in window && Notification.permission === "default") Notification.requestPermission();
-  return openTag ? "लिख लिया। यह टैग कपड़े पर लगा दीजिए।" : "लिख लिया।";
+  if (fresh[0].remindAt && "Notification" in window && Notification.permission === "default") Notification.requestPermission();
+  if (openTags.length > 1) return `लिख लिया। हर कपड़े पर उसका अपना टैग लगा दीजिए।${later}`;
+  return (openTags.length ? "लिख लिया। यह टैग कपड़े पर लगा दीजिए।" : "लिख लिया।") + later;
 }
 
 function dropDraft() {
@@ -133,20 +142,19 @@ function dropDraft() {
 }
 
 function change(details, heard) {
-  const order = orders.find((one) => one.number === Number(details.number));
-  if (!order) return "वह ऑर्डर नहीं मिला। किसका है?";
-  const { order: changed, said, ask } = changeOrder(order, details, new Date(), heard);
+  const { orders: changed, said, ask } = changeOrders(orders, details, new Date(), heard);
   if (ask) return ask;
-  if (!said.length) return "क्या बदलना है, फिर से बताइए।";
   undo = orders;
-  orders = orders.map((one) => (one === order ? changed : one));
-  announced.delete(order.number);
+  orders = changed;
+  openTags = openTags.filter((number) => orders.some((order) => order.number === number && isHere(order)));
+  details.numbers.forEach((number) => announced.delete(Number(number)));
   save();
   show();
-  return `${order.customer}, ${order.item}: ${said.join(", ")}।`;
+  return said;
 }
 
 function act({ action, details }, heard) {
+  if (action === "ask_garment") return namesAnother(draft, heard) ? finishFirst() : "कौन सा कपड़ा है और क्या काम है? फिर से बताइए।";
   switch (action) {
     case "write_order": return writeOrder(details, heard);
     case "save_draft": return saveDraft();
@@ -159,8 +167,10 @@ function act({ action, details }, heard) {
 async function handle(words) {
   $("said").textContent = `${text.you}: ${words}`;
   const now = new Date();
-  const decision = await post("/api/understand", {
-    words, now: describeNow(now), orders: describeOrders(orders, now), draft: draft ? JSON.stringify(draft) : "", earlier,
+  // The model needs the draft's details, not the record of how they were said.
+  const { takenAt, heard, unclear, ...details } = draft ?? {};
+  const decision = draft && isYes(words) ? { action: "save_draft", details: {} } : await post("/api/understand", {
+    words, now: describeNow(now), orders: describeOrders(orders, now), draft: draft ? JSON.stringify(details) : "", earlier,
   });
   const reply = act(decision, words);
   keepForTesting(words, decision, reply);
@@ -245,27 +255,52 @@ async function tryExample(words) {
 
 // The screen
 
-function facts(order, now) {
-  const late = order.due && order.status !== "delivered" && order.due < dayOf(now);
-  const remind = readStamp(order.remindAt);
-  return el("div", { className: "facts" },
-    order.status && order.status !== "stitching" && el("span", { className: "ready", textContent: order.status === "ready" ? text.ready : text.givenAway }),
-    order.due && el("span", {
+const sayWhen = (stamp, now) => {
+  const date = readStamp(stamp);
+  return date ? `${sayDay(dayOf(date), now, language)}, ${sayTime(date, language)}` : "";
+};
+
+/** One line for each thing worth knowing, always in the same order. */
+function details(order, now) {
+  const late = isLate(order, now);
+  const rows = [
+    ["taken", sayWhen(order.takenAt, now)],
+    ["work", order.work.length && el("ul", {}, ...order.work.map((job) => el("li", { textContent: written(job) })))],
+    ["due", (order.due || order.dueTime) && el("span", {
       className: late ? "late" : "",
-      textContent: `${sayDay(order.due, now, language)}${order.place === "home" ? `, ${text.toHome}` : ""}${late ? ` (${text.late})` : ""}`,
-    }),
-    order.price ? el("span", { textContent: owed(order) ? text.owed(owed(order)) : text.paidUp }) : "",
-    remind && el("span", { textContent: `${text.remind}: ${sayDay(dayOf(remind), now, language)}, ${sayTime(remind, language)}` }),
-  );
+      textContent: `${sayDue(order, now, language)}${order.place === "home" ? `, ${text.toHome}` : ""}${late ? ` (${text.late})` : ""}`,
+    })],
+    ["money", order.price && el("span", {}, order.paid ? `${text.money(order.price, order.paid)}${order.status === "cancelled" ? "" : ", "}` : "",
+      el("b", { textContent: order.status === "cancelled" ? (order.paid ? "" : `₹${order.price}`) : owed(order) ? text.owed(owed(order)) : text.paidUp }))],
+    ["remind", sayWhen(order.remindAt, now)],
+  ];
+  return el("dl", {}, ...rows.filter(([, value]) => value)
+    .flatMap(([name, value]) => [el("dt", { textContent: text.row[name] }), el("dd", {}, value)]));
+}
+
+/** What was said and everything that happened since, with times. */
+function record(order, now) {
+  if (!order.takenAt && !order.log) return "";
+  const shown = ({ what, value }) => text.log[what](
+    what === "due" ? sayDay(value, now, language) : what === "remind" ? sayWhen(value, now) : what === "time" ? sayDue({ dueTime: value }, now, language) : what === "work" ? value.map(written).join(", ") : value);
+  const steps = [...(order.takenAt ? [{ at: order.takenAt, what: "taken" }] : []), ...(order.log ?? [])];
+  const box = el("details", { className: "record", open: opened.has(order.number) },
+    el("summary", { textContent: text.history }),
+    order.heard?.length && el("p", { className: "soft", textContent: text.youSaid }),
+    ...(order.heard ?? []).map((words) => el("blockquote", { lang: "hi", textContent: words })),
+    el("ol", {}, ...steps.map((step) => el("li", {}, el("time", { textContent: sayWhen(step.at, now) }), shown(step)))));
+  box.addEventListener("toggle", () => (box.open ? opened.add(order.number) : opened.delete(order.number)));
+  return box;
 }
 
 function label(order, now, { extra = [], className = "" } = {}) {
+  const status = { stitching: text.stitching, ready: text.ready, delivered: text.givenAway, cancelled: text.removed }[order.status];
   return el("article", { className: `label ${className}` },
     orderIcon(order.item),
     el("h3", {}, `${written(order.customer) || text.whose}: ${written(order.item) || text.whichCloth}`,
       order.number && el("span", { className: "number", textContent: order.number })),
-    order.work.length && el("ul", {}, ...order.work.map((job) => el("li", { textContent: written(job) }))),
-    facts(order, now), ...extra);
+    status && el("p", { className: `status ${order.status}`, textContent: status }),
+    details(order, now), ...extra);
 }
 
 const press = (work) => () => tell(work());
@@ -282,40 +317,66 @@ function showReminder(order, now) {
   const picker = el("input", { type: "datetime-local", hidden: true, min: stampOf(now).replace(" ", "T") });
   picker.setAttribute("aria-label", text.newTimeLabel);
   picker.addEventListener("change", () => {
-    if (readStamp(picker.value) > new Date()) tell(change({ number: order.number, remind_at: picker.value }));
+    if (readStamp(picker.value) > new Date()) tell(change({ numbers: [order.number], remind_at: picker.value }));
   });
   return label(order, now, {
     className: "now",
     extra: [el("div", { className: "row" },
-      button(order.place === "home" ? text.delivered : text.handedOver, press(() => change({ number: order.number, status: "delivered" })), true),
+      button(order.place === "home" ? text.delivered : text.handedOver, press(() => change({ numbers: [order.number], status: "delivered" })), true),
       button(text.later, press(later)),
       button(text.newTime, () => { picker.hidden = false; picker.focus(); }),
     ), picker],
   });
 }
 
-async function showTag(order) {
+async function tagSheet(order) {
   // On this computer's own address a phone could not open the tag, so use the Wi-Fi address if there is one.
   const local = location.hostname === "localhost";
   const address = local ? (await (await fetch("/api/address")).json()).address : "";
   const link = `${address || location.origin}/tag#${await packTag(order)}`;
-  if (openTag !== order.number) return;
   const code = el("div");
   code.innerHTML = qrSvg(link);
-  $("sheet").replaceChildren(el("article", { className: "label sheet" },
+  const sheet = el("article", { className: "label sheet" },
     el("h2", { textContent: `${text.tag} ${order.number}: ${written(order.item)}` }),
     code,
     el("p", { className: "soft", textContent: text.tagHelp }),
     el("div", { className: "row" },
-      button(text.print, () => print(), true),
+      button(text.print, () => {
+        document.querySelectorAll(".sheet").forEach((one) => one.classList.toggle("printing", one === sheet));
+        print();
+      }, true),
       button(text.open, () => open(link, "_blank")),
-      button(text.close, () => { openTag = null; show(); }))));
+      button(text.close, () => { openTags = openTags.filter((number) => number !== order.number); show(); })));
+  return sheet;
+}
+
+let drawing = 0;
+async function showTags() {
+  const mine = ++drawing;
+  const sheets = await Promise.all(orders.filter(({ number }) => openTags.includes(number)).map(tagSheet));
+  if (mine === drawing) $("sheet").replaceChildren(...sheets);
 }
 
 /** The same question the voice asks, in the language of the screen. */
-function question({ work, unclear }) {
-  const vague = work.find((job) => unclear.startsWith(`${job}:`));
-  return vague ? `${written(vague)}: ${text.howManyInches}` : text.whatWork;
+function question({ garments, unclear: { what, item, job, total } }) {
+  const which = garments.length > 1 ? `${written(item)}: ` : "";
+  return { work: () => which + text.whatWork, size: () => `${which}${written(job)}: ${text.howManyInches}`,
+    price: () => which + text.whatPrice, split: () => text.split(total) }[what]();
+}
+
+/** The unsaved order: one customer, any number of garments, and what they share. */
+function draftLabel(now) {
+  const all = draft.garments.reduce((sum, { price }) => sum + price, 0);
+  const several = draft.garments.length > 1;
+  return el("article", { className: "label" },
+    el("h3", { textContent: `${written(draft.customer) || text.whose}${several ? `: ${text.garments(draft.garments.length)}` : ""}` }),
+    ...(draft.garments.length ? draft.garments : [{ item: "", work: [], price: 0 }]).map(({ item, work, price }) =>
+      el("div", { className: "garment" }, orderIcon(item),
+        el("h4", {}, written(item) || text.whichCloth, price && el("b", { textContent: `₹${price}` })),
+        work.length && el("ul", {}, ...work.map((job) => el("li", { textContent: written(job) }))))),
+    details({ ...draft, work: [], price: all || draft.total }, now),
+    draft.unclear && el("p", { className: "ask", textContent: question(draft) }),
+    el("div", { className: "row" }, button(text.saveIt, press(saveDraft), true), button(text.dropIt, press(dropDraft))));
 }
 
 function show() {
@@ -325,22 +386,11 @@ function show() {
   $("reminders").replaceChildren(...(reminders.length ? [el("h2", { textContent: text.doNow })] : []),
     ...reminders.map((order) => showReminder(order, now)));
 
-  $("draft").replaceChildren(...(draft ? [
-    el("h2", { textContent: text.isThisRight }),
-    label(draft, now, {
-      extra: [
-        draft.unclear && el("p", { className: "ask", textContent: question(draft) }),
-        el("div", { className: "row" }, button(text.saveIt, press(saveDraft), true), button(text.dropIt, press(dropDraft))),
-      ],
-    }),
-  ] : []));
+  $("draft").replaceChildren(...(draft ? [el("h2", { textContent: text.isThisRight }), draftLabel(now)] : []));
+  showTags();
 
-  const tagged = orders.find((order) => order.number === openTag);
-  if (tagged) showTag(tagged); else $("sheet").replaceChildren();
-
-  const active = orders.filter((order) => order.status !== "delivered" || owed(order))
-    .sort((a, b) => (a.due || "9999").localeCompare(b.due || "9999") || a.number - b.number);
-  const today = active.filter((order) => order.due === dayOf(now) && order.status !== "delivered").length;
+  const active = orders.filter(LISTS.open);
+  const today = active.filter((order) => order.due === dayOf(now) && isHere(order)).length;
   const total = active.reduce((sum, order) => sum + owed(order), 0);
   $("summary").textContent = active.length
     ? [text.count(active.length), today && text.today(today), total && text.owed(total)].filter(Boolean).join(", ")
@@ -355,16 +405,71 @@ function show() {
     ...(undo ? [el("div", { className: "row" }, button(text.undo, press(() => {
       orders = undo; undo = null; save(); show(); return "वापस पहले जैसा कर दिया।";
     })))] : []),
-    ...(active.length ? [el("h2", { textContent: text.orders })] : []),
-    ...active.map((order) => label(order, now, {
-      extra: [order.tagOld && el("p", { className: "ask", textContent: text.tagOld }),
-        order.work.length && order.status !== "delivered" && el("div", { className: "row" }, button(text.showTag, () => {
-          openTag = order.number;
-          orders = orders.map((one) => (one.number === order.number ? { ...one, tagOld: false } : one));
-          save(); show();
-          $("sheet").scrollIntoView({ behavior: "smooth" });
-        }))],
-    })));
+    ...(orders.length ? [el("h2", { textContent: text.orders }), choices(), ...days(now)] : []));
+}
+
+/** Which orders to show, and which day to put them under. */
+function choices() {
+  const choice = (name, on, click) => {
+    const node = button(name, click, on);
+    node.setAttribute("aria-pressed", on);
+    return node;
+  };
+  const group = (name, className, ...children) => {
+    const node = el("div", { className }, ...children);
+    node.setAttribute("role", "group");
+    node.setAttribute("aria-label", name);
+    return node;
+  };
+  return el("div", { className: "choices" },
+    group(text.which, "lists", ...Object.entries(LISTS).filter(([name, fits]) => name !== "removed" || list === name || orders.some(fits)).map(([name, fits]) =>
+      choice(`${text.lists[name]} ${orders.filter(fits).length}`, list === name, () => { list = name; show(); }))),
+    group(text.arrange, "by", ...["taken", "due"].map((name) => choice(text.by[name], by === name, () => {
+      by = name;
+      localStorage.setItem("awaaz-khata-by", name);
+      show();
+    }))));
+}
+
+function days(now) {
+  const shown = orders.filter(LISTS[list]);
+  if (!shown.length) return [el("p", { className: "nothing", textContent: text.nothing })];
+  return groupByDay(shown, by, now).map(({ day, orders: those }) => {
+    const total = those.reduce((sum, order) => sum + owed(order), 0);
+    const name = day === "late" ? text.lateGroup : day ? sayDay(day, now, language) : text.noDay[by];
+    return el("section", { className: "day" },
+      el("h3", {}, name, el("small", { textContent: [text.count(those.length), total && text.owed(total)].filter(Boolean).join(", ") })),
+      ...[...Map.groupBy(those, (order) => order.customer)].flatMap(([customer, theirs]) => {
+        const cards = theirs.map((order) => savedOrder(order, now));
+        if (theirs.length < 2) return cards;
+        const due = theirs.reduce((sum, order) => sum + owed(order), 0);
+        return el("section", { className: "customer" },
+          el("h4", {}, `${written(customer)}: ${text.garments(theirs.length)}`, due && el("b", { textContent: text.owed(due) })), ...cards);
+      }));
+  });
+}
+
+function savedOrder(order, now) {
+  const openIt = () => {
+    openTags = [order.number];
+    orders = orders.map((one) => (one.number === order.number ? { ...one, tagOld: false } : one));
+    save(); show();
+    $("sheet").scrollIntoView({ behavior: "smooth" });
+  };
+  const move = (status) => press(() => change({ numbers: [order.number], status }));
+  return label(order, now, {
+    extra: [
+      order.tagOld && el("p", { className: "ask", textContent: text.tagOld }),
+      isHere(order) && el("div", { className: "row" },
+        order.work.length && button(text.showTag, openIt),
+        order.status === "ready"
+          ? button(order.place === "home" ? text.delivered : text.handedOver, move("delivered"))
+          : button(text.markReady, move("ready")),
+        button(text.remove, move("cancelled"))),
+      order.status === "cancelled" && el("div", { className: "row" }, button(text.bringBack, move("stitching"))),
+      record(order, now),
+    ],
+  });
 }
 
 function checkReminders() {
@@ -372,9 +477,9 @@ function checkReminders() {
   if (!fresh.length || busy) return;
   fresh.forEach((order) => announced.add(order.number));
   show();
-  const reminder = fresh.map((order) => `याद दिला रही हूँ: ${order.customer}, ${order.item}${order.place === "home" ? ", घर पहुँचाना है" : ""}।`).join(" ");
+  const reminder = fresh.map((order) => sayReminder(order, new Date())).join(" ");
   if ("Notification" in window && Notification.permission === "granted") {
-    new Notification(text.title, { body: `${text.reminder}: ${fresh.map((order) => `${written(order.customer)}, ${written(order.item)}`).join("; ")}` });
+    new Notification(text.title, { body: `${text.reminder}: ${fresh.map((order) => [written(order.customer), written(order.item), sayDue(order, new Date(), language)].filter(Boolean).join(", ")).join("; ")}` });
   }
   tell(reminder);
 }

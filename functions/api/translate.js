@@ -1,5 +1,6 @@
 import { BadRequest, callSarvam, handler, LANGUAGES, requireText } from "../sarvam.js";
 import { spend } from "../limit.js";
+import { plainWords } from "../tailorwords.js";
 
 const NAMES = {
   "en-IN": "English",
@@ -23,11 +24,6 @@ const REQUESTS = {
   item: (to) =>
     `The text is the name of one garment in Hindi. Translate it to ${to}, in that language's own script. ` +
     "Output only the garment's name, one to four words.",
-  work: (to) =>
-    `You translate a tailor's work instruction from Hindi to simple spoken ${to} for the worker who will stitch ` +
-    "the garment. Words like गला, कमर and बाज़ू are parts of the garment, not of a body. Write it as an instruction " +
-    "to do. Keep every number as the same digits (2 stays 2). Use that language's own script. " +
-    "Add nothing that is not in the text. Output only the translation.",
 };
 
 /** Catches answers that were not translated, or that say much more than the text did. */
@@ -42,7 +38,7 @@ export const onRequestPost = handler(async (request, env) => {
   if (!LANGUAGES.includes(language)) throw new BadRequest("bad language");
   if (!Array.isArray(lines) || !lines.length || lines.length > 12) throw new BadRequest("bad lines");
   const clean = lines.map(({ kind, text }) => {
-    if (!Object.hasOwn(REQUESTS, kind)) throw new BadRequest("bad kind");
+    if (kind !== "work" && !Object.hasOwn(REQUESTS, kind)) throw new BadRequest("bad kind");
     return { kind, text: requireText(text, 200) };
   });
   if (language === "hi-IN") return { lines: clean.map(({ text }) => text), sure: clean.map(() => true) };
@@ -52,20 +48,27 @@ export const onRequestPost = handler(async (request, env) => {
   return { lines: answers.map(({ text }) => text), sure: answers.map(({ sure }) => sure) };
 });
 
-async function translate(env, { kind, text }, language) {
+const translator = (env, input, language, model) => callSarvam(env, "/translate", {
+  input, source_language_code: "hi-IN", target_language_code: language, model, mode: "formal",
+}).then((answer) => answer.translated_text.trim());
+
+async function chat(env, { kind, text }, language) {
   const answer = await callSarvam(env, "/v2/chat/completions", {
     model: "sarvam-105b-conversations",
     temperature: 0,
     max_tokens: 200,
     messages: [{ role: "system", content: REQUESTS[kind](NAMES[language]) }, { role: "user", content: text }],
   });
-  let result = answer.choices[0].message.content.trim();
-  if (looksWrong(text, result, language)) {
-    // Mayura is slower, but it is made only for translating and does not add things.
-    result = (await callSarvam(env, "/translate", {
-      input: text, source_language_code: "hi-IN", target_language_code: language, model: "mayura:v1", mode: "formal",
-    })).translated_text.trim();
-  }
-  if (language === "en-IN") result = (result[0].toUpperCase() + result.slice(1)).replace(/\.$/, "");
-  return { text: result, sure: !looksWrong(text, result, language) };
+  return answer.choices[0].message.content.trim();
+}
+
+/** Work goes to Sarvam Translate: the chat model sometimes added numbers. Names and garments suit the chat model. */
+async function translate(env, line, language) {
+  const plain = plainWords(line.text);
+  let result = line.kind === "work"
+    ? await translator(env, plain, language, "sarvam-translate:v1")
+    : await chat(env, line, language);
+  if (looksWrong(line.text, result, language)) result = await translator(env, plain, language, "mayura:v1");
+  if (language === "en-IN" && result) result = (result[0].toUpperCase() + result.slice(1)).replace(/\.$/, "");
+  return { text: result, sure: !looksWrong(line.text, result, language) };
 }
