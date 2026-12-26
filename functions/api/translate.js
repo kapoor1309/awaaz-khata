@@ -4,7 +4,7 @@ import { plainWords } from "../tailorwords.js";
 
 const NAMES = {
   "en-IN": "English",
-  "bn-IN": "Bengali", "gu-IN": "Gujarati", "kn-IN": "Kannada", "mr-IN": "Marathi", "od-IN": "Odia",
+  "bn-IN": "Bengali", "gu-IN": "Gujarati", "kn-IN": "Kannada", "ml-IN": "Malayalam", "mr-IN": "Marathi", "od-IN": "Odia",
   "pa-IN": "Punjabi", "ta-IN": "Tamil", "te-IN": "Telugu",
 };
 

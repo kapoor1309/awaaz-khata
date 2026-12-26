@@ -6,6 +6,8 @@ Built for the Sarvam Year-End Hackathon.
 
 **Try it: https://awaaz-khata.pages.dev**
 
+**Demo video, every feature one by one (4 minutes): https://awaaz-khata.pages.dev/demo.mp4**
+
 **Watch it in 30 seconds, with sound: https://awaaz-khata.pages.dev/how** (no microphone or Hindi needed)
 
 | The app writes the order down | It makes a tag for the cloth | The worker hears it in Bengali |
@@ -23,7 +25,7 @@ Built for the Sarvam Year-End Hackathon.
 
 1. The tailor says the order in Hindi or Hinglish: "कल नेहा के घर नीला सूट पहुँचाना है, आस्तीन दो इंच छोटी करनी है, 3 बजे याद दिला देना।"
 2. The app writes it down and reads it back. If the work has no size ("थोड़ी ढीली"), it asks how many inches while the customer is still in the shop.
-3. It makes a QR tag for the garment. The worker who stitches scans it and hears the work in their own language: Hindi, English, Bengali, Gujarati, Marathi, Punjabi, Odia, Tamil, Telugu or Kannada.
+3. It makes a QR tag for the garment. The worker who stitches scans it and hears the work in their own language: Hindi, English, Bengali, Gujarati, Marathi, Punjabi, Odia, Tamil, Telugu, Kannada or Malayalam.
 4. It keeps orders under the day they were taken or the day they are due, with the time, the words that were said and every later change.
 5. It reminds the tailor on time, and answers questions such as "किसके पैसे बाकी हैं?"
 
@@ -34,7 +36,7 @@ The talking is in Hindi. The screen can be in English or Hindi.
 - **Saaras** hears the tailor.
 - **Sarvam 105B** turns speech into orders, answers questions, and writes names and garments in other languages.
 - **Sarvam Translate** turns the work into the worker's language, and **Mayura** steps in when a translation looks wrong.
-- **Bulbul** reads everything aloud in ten languages.
+- **Bulbul** reads everything aloud in eleven languages: ten Indian languages and English.
 
 ## Mistakes it guards against
 

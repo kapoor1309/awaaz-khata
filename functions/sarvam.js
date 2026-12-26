@@ -3,7 +3,7 @@ import { OverLimit } from "./limit.js";
 // Talks to Sarvam. The key stays on the server, so the browser never sees it.
 const BASE = "https://api.sarvam.ai";
 
-export const LANGUAGES = ["hi-IN", "en-IN", "bn-IN", "gu-IN", "kn-IN", "mr-IN", "od-IN", "pa-IN", "ta-IN", "te-IN"];
+export const LANGUAGES = ["hi-IN", "en-IN", "bn-IN", "gu-IN", "kn-IN", "ml-IN", "mr-IN", "od-IN", "pa-IN", "ta-IN", "te-IN"];
 
 export async function callSarvam(env, path, body) {
   const isForm = body instanceof FormData;
