@@ -11,7 +11,7 @@ const CORRECTING = /नही|हटा|गलत|छोड/;
 function nothingChanged(details, before, words) {
   if (!before || !/\d/.test(words)) return false;
   const facts = (order) => JSON.stringify([
-    (order.garments ?? []).map(({ item, work, price }) => [item, work ?? [], price || 0]),
+    (order.garments ?? []).map(({ item, work, price, ready }) => [item, work ?? [], price || 0, Boolean(ready)]),
     order.due || "", order.due_time || order.dueTime || "", order.remind_at || order.remindAt || "", order.total_price || order.total || 0, order.paid || 0,
   ]);
   return facts(details) === facts(before);
@@ -33,7 +33,7 @@ export function whatSlipped(details, words, before = null) {
 
   const named = heard.filter((word) => GARMENTS.has(word));
   const missing = [...named.filter((word) => !items.has(word)), ...heard.filter((word) => COLOUR.test(word) && !all.has(word))];
-  const noWork = heard.some((word) => JOB.test(word)) && !list.some((one) => [one?.work].flat().some(Boolean));
+  const noWork = !list.some((one) => one?.ready) && heard.some((word) => JOB.test(word)) && !list.some((one) => [one?.work].flat().some(Boolean));
   const same = nothingChanged(details, before, words);
   if (!missing.length && !noWork && !same) return null;
   return {

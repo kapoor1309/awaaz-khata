@@ -70,6 +70,9 @@ const COLOURS = [["नीला", "नीली", "नीले", "ब्लू"
 /** "ब्लू पैंट" and "नीली पैंट" are one garment. */
 const garmentKey = (item) => bare(item).map((word) => COLOURS.find((names) => names.includes(word))?.[0] ?? word).join(" ");
 
+/** Numbers that can be a size. In "एक काली पैंट" the एक only means "a". */
+const sizesSaid = (said) => numbersSaid(said.normalize("NFC").replace(/(?<!\p{L})एक(?=\s+(?!इंच|सें|सेमी|कर|ही|और)\p{L})/gu, ""));
+
 /** Takes out any size that nobody said. A made-up inch would ruin the cloth. */
 function onlySaidSizes(work, known) {
   return work.map((job) => (numbersSaid(job).every((n) => known.includes(n))
@@ -79,6 +82,24 @@ function onlySaidSizes(work, known) {
 
 // "इसमें कुछ काम नहीं करना है, सब काम हो रखा है". Then asking for the work again would only annoy.
 const NO_WORK = /काम\s+(?:\S+\s+)?नहीं|कुछ\s+(?:\S+\s+)?नहीं करना|(?:सब|सारा|पूरा) काम हो/;
+// "रेडी है" is finished. "कल तक रेडी चाहिए" and "रेडी करनी है" are not.
+const READY = /(?:रेडी|तैयार)\s+(?:है|हैं|हो\s+(?:गई|गया|गए|चुक|रख))(?!\s+नहीं)|(?:सब|सारा|पूरा) काम हो (?:गया|चुक|रख)/;
+const NOT_READY = /(?:रेडी|तैयार)\s+नहीं/;
+
+/** Marks the garments she said are finished. A garment named in the same part of the sentence counts, not a guess. */
+function markReady(garments, old, said) {
+  const parts = said.normalize("NFC").split(/[,।.?!]|\sऔर\s/);
+  const names = (part, { item }) => bare(part).includes(bare(item).at(-1));
+  const [ready, unready] = [READY, NOT_READY].map((words) => parts.filter((part) => words.test(part)));
+  const anyNamed = ready.some((part) => garments.some((one) => names(part, one)));
+  for (const one of garments) {
+    const was = old.find(({ item }) => garmentKey(item) === garmentKey(one.item))?.ready;
+    const now = anyNamed ? ready.some((part) => names(part, one)) : ready.length > 0 && (garments.length === 1 || one.ready === true);
+    const not = unready.some((part) => names(part, one) || garments.length === 1);
+    one.ready = !not && Boolean(was || now);
+  }
+}
+
 const NEEDS_SIZE = /ढील|टाइट|छोट|बड़|लंब|ऊपर|नीच|ऊँच|कम |कसन/;
 
 /**
@@ -86,7 +107,8 @@ const NEEDS_SIZE = /ढील|टाइट|छोट|बड़|लंब|ऊप�
  * "थोड़ी ढीली" cannot be stitched, and with several garments each one needs its own price.
  */
 export function whatIsUnclear({ garments, total, noWork }) {
-  for (const { item, work } of garments) {
+  for (const { item, work, ready } of garments) {
+    if (ready) continue;
     if (!work.length && !noWork) return { what: "work", item };
     const job = work.find((one) => NEEDS_SIZE.test(`${one} `) && !/\d/.test(one));
     if (job) return { what: "size", item, job };
@@ -216,7 +238,7 @@ export function cleanDraft(details, now, said = "", before = null) {
   const remind = reminderFor(details.remind_at, due, said, now, dueTime, before);
   const old = before?.garments ?? [];
   const known = [...numbersSaid(said), before?.total ?? 0, before?.paid ?? 0, ...old.map(({ price }) => price)];
-  const sizes = [...known, ...numbersSaid(old.flatMap(({ work }) => work).join(" "))];
+  const sizes = [...sizesSaid(said), ...numbersSaid(old.flatMap(({ work }) => work).join(" "))];
   const rupees = (value) => (known.includes(money(value)) ? money(value) : 0);
 
   const all = (Array.isArray(details.garments) ? details.garments : []).filter((one) => words(one?.item)).slice(0, 10);
@@ -224,11 +246,12 @@ export function cleanDraft(details, now, said = "", before = null) {
   const given = all.filter(({ item }, i) => !all.slice(0, i).some((one) => words(one.item) !== words(item) && garmentKey(one.item) === garmentKey(item)));
   const names = given.map(({ item }) => words(item));
   const keys = names.map(garmentKey);
-  const fresh = given.map(({ item, work, price }) => ({
+  const fresh = given.map(({ item, work, price, ready }) => ({
     item: words(item),
     // A garment is not work. The model once wrote the trousers as something to do to the shirt.
     work: onlySaidSizes((jobs(work) ?? []).filter((job) => !names.includes(job)), sizes),
     price: rupees(price),
+    ready,
   }));
 
   // "एक पैंट भी है" adds to the draft. The model sometimes returns only the trousers, and the shirt must not vanish.
@@ -239,6 +262,8 @@ export function cleanDraft(details, now, said = "", before = null) {
     if (keep && was && !one.work.length) one.work = was.work ?? [];
   }
   const garments = [...(adding ? old.filter(({ item }) => !keys.includes(garmentKey(item))) : []), ...fresh];
+
+  markReady(garments, old, said);
 
   const total = rupees(details.total_price) || (garments.length === old.length && keep?.total) || 0;
   const unpriced = garments.filter(({ price }) => !price);
@@ -296,6 +321,8 @@ export function isSomeoneElse(details, before, said) {
   return namesAnother(before, said) && !isGarment && garments.some((item) => !had.includes(item));
 }
 
+const SMALL_WORDS = new Set(bare("है हैं करना करनी करने में की का के को कर दो"));
+
 /** Drops garments that the model copied from this customer's saved orders although nobody mentioned them now. */
 export function onlyNewGarments(details, orders, before, said) {
   const heard = new Set(said.normalize("NFC").split(/[^\p{L}\p{M}]+/u));
@@ -305,7 +332,14 @@ export function onlyNewGarments(details, orders, before, said) {
   const copied = ({ item, work }) => !before?.garments.some((one) => one.item === item) &&
     orders.some((order) => order.customer === details.customer && order.item === item &&
       (!mentioned(item) || (pointing && JSON.stringify(order.work) === JSON.stringify(jobs(work) ?? []))));
-  const garments = (details.garments ?? []).filter((one) => !copied(one));
+  // Work copied from another order of this customer, with not one of its words spoken now, would ruin the cloth.
+  const spoken = new Set(bare(said));
+  const elsewhere = new Set([...orders.filter((order) => order.customer === details.customer), ...(before?.garments ?? [])]
+    .flatMap(({ work }) => work ?? []));
+  const invented = (job) => elsewhere.has(job) && !bare(job).some((word) => !SMALL_WORDS.has(word) && spoken.has(word));
+  const garments = (details.garments ?? []).filter((one) => !copied(one)).map((one) => (
+    Array.isArray(one.work) && !before?.garments.some(({ item }) => garmentKey(item) === garmentKey(one.item))
+      ? { ...one, work: one.work.filter((job) => !invented(job)) } : one));
   // If nothing would be left, she said it in other words, so believe the model.
   return garments.length ? { ...details, garments } : details;
 }
@@ -323,7 +357,7 @@ function share(amount, dues) {
 /** One order for each garment, so each has its own number, price, status and tag. */
 export function ordersFrom({ garments, paid, total, unclear, ...common }, next) {
   const parts = share(paid, garments.map(({ price }) => price));
-  return garments.map((garment, i) => ({ ...common, ...garment, paid: parts[i], number: next + i, status: "stitching" }));
+  return garments.map(({ ready, ...garment }, i) => ({ ...common, ...garment, paid: parts[i], number: next + i, status: ready ? "ready" : "stitching" }));
 }
 
 const REMOVE = /हटा|कैंसि?ल|रद्द|मिटा|डिलीट|निकाल/;
@@ -430,7 +464,7 @@ export function changeOrder(order, given, now, heard = "", amountChecked = false
     note("remind", next.remindAt);
     said.push(`${sayDay(dayOf(remind), now)} ${sayTime(remind)} याद दिला दूँगी`);
   }
-  const work = onlySaidSizes(jobs(details.work) ?? [], [...numbers, ...numbersSaid(order.work.join(" "))]);
+  const work = onlySaidSizes(jobs(details.work) ?? [], [...sizesSaid(heard), ...numbersSaid(order.work.join(" "))]);
   if (work.length) { next.work = work; next.tagOld = true; note("work", work); said.push("काम बदल दिया, नया टैग लगाइए"); }
   if (log.length) next.log = [...(order.log ?? []), ...log];
   // Without the money, which is said once for everyone when several orders change together.
@@ -445,9 +479,9 @@ export function readBack({ customer, garments, due, dueTime, place, remindAt, pa
   const left = paid ? `, ${Math.max(0, all - paid)} बाकी` : "";
   return [
     ...(several
-      ? [`${customer} के ${garments.length} कपड़े।`, ...garments.map(({ item, work, price }) =>
-        `${item}${work.length ? `, ${work.join(", ")}` : ""}${price ? `, ${price} रुपये` : ""}।`)]
-      : garments.map(({ item, work }) => `${customer}, ${item}।${work.length ? ` ${work.join(", ")}।` : ""}`)),
+      ? [`${customer} के ${garments.length} कपड़े।`, ...garments.map(({ item, work, price, ready }) =>
+        `${item}${ready ? ", तैयार है" : work.length ? `, ${work.join(", ")}` : ""}${price ? `, ${price} रुपये` : ""}।`)]
+      : garments.map(({ item, work, ready }) => `${customer}, ${item}।${ready ? " तैयार है।" : work.length ? ` ${work.join(", ")}।` : ""}`)),
     due || dueTime ? `${sayDue({ due, dueTime }, now)} ${place === "home" ? "घर पहुँचाना है" : dueTime ? "देना है" : "को देना है"}।`.replace("आज को", "आज") : "",
     all && garments.every(({ price }) => price) ? `${several ? "कुल " : ""}${all} रुपये${left}।` : "",
     remind ? `${sayDay(dayOf(remind), now)} ${sayTime(remind)} याद दिलाऊँगी।` : "",

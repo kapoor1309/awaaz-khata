@@ -29,6 +29,7 @@ const TOOLS = [
           item: text("The garment in Hindi letters, with colour if said: 'नीला सूट'"),
           work: { ...work, description: `${work.description.replace("Leave out", "Empty list")} "बटन लगाने हैं" and "चेन बदलनी है" are work.` },
           price: number("Rupees for this garment alone, only if said"),
+          ready: { type: "boolean", description: "true only if this garment is already finished: 'रेडी है', 'तैयार है'. Its work is then an empty list." },
         },
         required: ["item", "work"],
       },

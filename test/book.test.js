@@ -332,3 +332,34 @@ test("kal is always tomorrow for a delivery", () => {
   for (const words of ["सोमवार को देना है", "कल की जगह परसों देना है", "कल देना था", "कल याद दिला देना", "300 रुपये"]) assert.equal(day(words), "", words);
   assert.equal(changeOrder({ ...neha, due: "2026-12-30" }, { due: "2026-12-27" }, eleven, "नेहा का सूट कल देना है").order.due, "2026-12-26");
 });
+test("a garment that is already finished starts as ready", () => {
+  const pranshu = "एक ऑर्डर लिखो, कल प्रांशु को मुझे एक शर्ट देनी है जिसकी प्राइस ₹1000 है जो कि स्टिच करनी है। एक मुझे प्रांशु को शॉर्ट्स देनी है जो कि रेडी है जिसकी प्राइस ₹500 है और मुझे कल 1 बजे रिमाइंड करा देना।";
+  const two = { customer: "प्रांशु", garments: [{ item: "शर्ट", work: ["स्टिच करनी है"], price: 1000 }, { item: "शॉर्ट्स", work: [], price: 500 }] };
+  const draft = cleanDraft(two, eleven, pranshu);
+  assert.deepEqual(draft.garments.map(({ ready }) => ready), [false, true]);
+  assert.equal(draft.unclear, null);
+  assert.match(readBack(draft, eleven), /शॉर्ट्स, तैयार है, 500 रुपये/);
+  assert.deepEqual(ordersFrom(draft, 1).map(({ status }) => status), ["stitching", "ready"]);
+  assert.ok(!("ready" in ordersFrom(draft, 1)[0]));
+  // It stays ready in the next turn, and can be taken back.
+  assert.deepEqual(cleanDraft(two, eleven, "5 बजे देना है", draft).garments.map(({ ready }) => ready), [false, true]);
+  assert.deepEqual(cleanDraft(two, eleven, "शॉर्ट्स रेडी नहीं है", draft).garments.map(({ ready }) => ready), [false, false]);
+});
+test("wanting it ready is not being ready", () => {
+  const ready = (said) => cleanDraft({ customer: "नेहा", garments: [{ item: "सूट", ready: true }] }, eleven, said).garments[0].ready;
+  for (const said of ["सूट कल तक रेडी चाहिए", "सूट कल तक तैयार करना है", "नेहा का सूट है"]) assert.equal(ready(said), false, said);
+  for (const said of ["नेहा का सूट रेडी है", "सूट तैयार हो गया है, बस देना है"]) assert.equal(ready(said), true, said);
+});
+test("work is never copied from the customer's other garment", () => {
+  const job = "लंबाई 1 इंच कम करनी है";
+  const saved = [{ ...neha, customer: "रोहन", item: "नीली पैंट", work: [job] }];
+  const details = { customer: "रोहन", garments: [{ item: "काली पैंट", work: [job] }] };
+  const work = (said) => cleanDraft(onlyNewGarments(details, saved, null, said), now, said).garments[0].work;
+  assert.deepEqual(work("रोहन की एक काली पैंट भी लिख लो"), []);
+  assert.deepEqual(work("रोहन की काली पैंट है, लंबाई एक इंच कम करनी है"), [job]);
+});
+test("the एक in 'एक पैंट' is not a size", () => {
+  const work = (said) => cleanDraft({ customer: "रोहन", garments: [{ item: "पैंट", work: ["कमर 1 इंच ढीली करनी है"] }] }, now, said).garments[0].work;
+  assert.deepEqual(work("एक पैंट है, कमर ढीली करनी है"), ["कमर ढीली करनी है"]);
+  assert.deepEqual(work("पैंट की कमर एक इंच ढीली करनी है"), ["कमर 1 इंच ढीली करनी है"]);
+});

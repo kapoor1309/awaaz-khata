@@ -370,10 +370,11 @@ function draftLabel(now) {
   const several = draft.garments.length > 1;
   return el("article", { className: "label" },
     el("h3", { textContent: `${written(draft.customer) || text.whose}${several ? `: ${text.garments(draft.garments.length)}` : ""}` }),
-    ...(draft.garments.length ? draft.garments : [{ item: "", work: [], price: 0 }]).map(({ item, work, price }) =>
+    ...(draft.garments.length ? draft.garments : [{ item: "", work: [], price: 0 }]).map(({ item, work, price, ready }) =>
       el("div", { className: "garment" }, orderIcon(item),
         el("h4", {}, written(item) || text.whichCloth, price && el("b", { textContent: `₹${price}` })),
-        work.length && el("ul", {}, ...work.map((job) => el("li", { textContent: written(job) }))))),
+        ready ? el("p", { className: "status ready", textContent: text.ready })
+          : work.length && el("ul", {}, ...work.map((job) => el("li", { textContent: written(job) }))))),
     details({ ...draft, work: [], price: all || draft.total }, now),
     draft.unclear && el("p", { className: "ask", textContent: question(draft) }),
     el("div", { className: "row" }, button(text.saveIt, press(saveDraft), true), button(text.dropIt, press(dropDraft))));
