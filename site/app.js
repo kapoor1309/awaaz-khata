@@ -238,7 +238,7 @@ $("mic").addEventListener("click", async () => {
 
 function whatWentWrong(error) {
   if (error.name === "NotAllowedError") return "माइक बंद है। ब्राउज़र में माइक की इजाज़त दीजिए।";
-  if (error.status === 429) return "आज के लिए इतना ही। कल फिर से बात करेंगे।";
+  if (error.status === 429) return text.limit;
   return "अभी बात नहीं हो पाई। इंटरनेट देखकर फिर से बोलिए।";
 }
 

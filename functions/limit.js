@@ -1,6 +1,7 @@
 // Sarvam credits cost money and the website is public, so each day has a budget.
 // Costs are rough estimates in paise (100 paise = 1 rupee).
-export const EACH_PERSON = 1_000;
+// One spoken turn costs about half a rupee, so this is roughly 60 turns.
+export const EACH_PERSON = 3_000;
 export const EVERYONE = 15_000;
 
 const ADD = "ON CONFLICT (day, who) DO UPDATE SET paise = paise + excluded.paise RETURNING paise";
