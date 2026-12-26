@@ -6,6 +6,19 @@ Built for the Sarvam Year-End Hackathon.
 
 **Try it: https://awaaz-khata.pages.dev**
 
+**Watch it in 30 seconds, with sound: https://awaaz-khata.pages.dev/how** (no microphone or Hindi needed)
+
+| The app writes the order down | It makes a tag for the cloth | The worker hears it in Bengali |
+|---|---|---|
+| <img src="docs/order.png" width="240" alt="An order card for Neha's blue suit, written in English"> | <img src="docs/tag.png" width="240" alt="A QR tag for the blue suit"> | <img src="docs/worker.png" width="240" alt="A blue suit speaking the work in Bengali"> |
+
+## Try it in one minute
+
+1. Open the [app](https://awaaz-khata.pages.dev) and tap the first example, or press **Speak** and say: "Neha ka neela suit hai, aasteen 2 inch chhoti karni hai, kal ghar pahunchana hai, 500 rupaye."
+2. Press **Yes, save it**. The tag for the suit appears.
+3. Press **Open it**, or scan the tag with a phone, and choose a language such as বাংলা. The work is read aloud.
+4. Go back and ask: "Kiske paise baaki hain?" (Who still owes money?)
+
 ## What it does
 
 1. The tailor says the order in Hindi or Hinglish: "कल नेहा के घर नीला सूट पहुँचाना है, आस्तीन दो इंच छोटी करनी है, 3 बजे याद दिला देना।"
