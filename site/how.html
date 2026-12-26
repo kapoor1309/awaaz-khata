@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>How Awaaz Khata works</title>
+  <meta name="description" content="A tailor speaks Hindi. The cloth tag tells the worker in Bengali.">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body class="how">
+  <main>
+    <header>
+      <ol id="steps" aria-hidden="true"><li></li><li></li><li></li><li></li></ol>
+      <h1 id="title" aria-live="polite"></h1>
+    </header>
+    <canvas id="shop" role="img" aria-label="A tailor at a sewing machine"></canvas>
+    <canvas id="garment" role="img" aria-label="A blue suit that talks" hidden></canvas>
+    <section id="scene"></section>
+  </main>
+  <div class="talk">
+    <p id="said" aria-live="polite"></p>
+    <button id="mic" class="main"></button>
+  </div>
+  <script type="module" src="/how.js"></script>
+</body>
+</html>

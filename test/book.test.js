@@ -1,7 +1,9 @@
+import { existsSync } from "node:fs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { changeOrder, cleanDraft, numbersSaid, describeOrders, dueReminders, owed, readBack, readDay, sayDay, sayTime } from "../site/book.js";
 import { packTag, unpackTag } from "../site/tagdata.js";
+import { STORY, VOICES } from "../site/story.js";
 import { SCREEN } from "../site/words.js";
 import { looksWrong, numbersIn } from "../functions/api/translate.js";
 
@@ -106,4 +108,9 @@ test("invented or untranslated answers are caught", () => {
   assert.equal(looksWrong("लाल ब्लाउज़", "लाल ब्लाउज़", "en-IN"), true);
   assert.equal(looksWrong("आस्तीन 2 इंच छोटी करनी है", "Shorten the sleeve by 2 inches", "en-IN"), false);
   assert.equal(looksWrong("आस्तीन 2 इंच छोटी करनी है", "हातोटे २ इंच लहान करा", "mr-IN"), false);
+});
+test("the story is complete in both languages and every voice is recorded", () => {
+  assert.deepEqual(Object.keys(STORY.en).sort(), Object.keys(STORY.hi).sort());
+  for (const { steps, said } of Object.values(STORY)) assert.deepEqual([steps.length, said.length], [4, 4]);
+  for (const name of Object.keys(VOICES)) assert.ok(existsSync(new URL(`../site/story/${name}.m4a`, import.meta.url)), name);
 });

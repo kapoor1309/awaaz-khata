@@ -11,7 +11,7 @@ const root = fileURLToPath(new URL("..", import.meta.url));
 const port = Number(process.env.PORT ?? 8790);
 const wifi = process.argv.includes("--wifi");
 const address = Object.values(networkInterfaces()).flat().find((n) => n.family === "IPv4" && !n.internal)?.address;
-const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".webmanifest": "application/json" };
+const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".m4a": "audio/mp4", ".webmanifest": "application/json" };
 process.loadEnvFile(join(root, ".env"));
 
 async function answer(request, path) {

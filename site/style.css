@@ -75,6 +75,18 @@ details { color: var(--paper); }
 #mic.on::after { background: var(--thread-low); }
 #mic.on i { background: #fff; }
 
+.how h1 { min-height: 73px; display: grid; align-items: center; text-align: center; }
+#steps { display: flex; justify-content: center; gap: 12px; margin: 4px 0 12px; padding: 0; list-style: none; }
+#steps li { width: 32px; height: 8px; background: var(--mat-line); }
+#steps li.on { background: var(--gold); }
+#scene { margin-top: 24px; }
+.bubble { background: var(--paper); margin: 0 4px; padding: 16px; font-size: 21px; box-shadow: 0 -4px 0 var(--ink), 0 4px 0 var(--ink), -4px 0 0 var(--ink), 4px 0 0 var(--ink); }
+.note { color: var(--paper); text-align: center; margin-top: 20px; font-size: 16px; }
+#scene .sheet { padding: 10px 14px; }
+#scene .sheet svg { width: 184px; margin: 4px auto; }
+#scene .sheet p { font-size: 16px; line-height: 1.4; }
+#how { display: block; width: calc(100% - 8px); margin: 24px 4px 0; }
+
 .tag main { padding-bottom: 40px; }
 .tag header { text-align: center; }
 #garment { margin: 0 auto 8px; }

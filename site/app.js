@@ -57,6 +57,7 @@ function chooseLanguage(next) {
   drawTitle($("title"), text.title);
   document.querySelectorAll("#screen-language button").forEach((one) => one.classList.toggle("main", one.dataset.language === next));
   $("said").textContent = text.hint;
+  $("how").textContent = `▶ ${text.how}`;
   if (!busy) micLooks(text.talk);
   show();
   showHistory();
@@ -65,6 +66,7 @@ $("screen-language").addEventListener("click", (event) => {
   const next = event.target.dataset.language;
   if (next) chooseLanguage(next);
 });
+$("how").addEventListener("click", () => { location.href = "/how#play"; });
 const announced = new Set();
 
 // The same book may be open in two tabs. Without this, the older one would wipe the newer orders.
@@ -344,6 +346,7 @@ function show() {
     ? [text.count(active.length), today && text.today(today), total && text.owed(total)].filter(Boolean).join(", ")
     : text.tagline;
   shop.orders(active);
+  $("how").classList.toggle("main", !orders.length && !draft);
   $("examples").replaceChildren(...(orders.length || draft ? [] : [
     el("p", { textContent: text.tryOne }),
     ...text.examples.map((shown, i) => button(shown, () => tryExample(HINDI_EXAMPLES[i]))),
