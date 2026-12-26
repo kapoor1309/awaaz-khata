@@ -1,10 +1,11 @@
 import {
-  changeOrders, cleanDraft, dayOf, describeNow, describeOrders, dueReminders, groupByDay, isHere, isLate, isSomeoneElse, isYes, LISTS, namesAnother, onlyNewGarments, ordersFrom, owed, readBack, sayDue, sayReminder,
+  changeOrders, cleanDraft, dayOf, describeNow, describeOrders, dueReminders, groupByDay, isHere, isLate, isSomeoneElse, isYes, LISTS, namesAnother, onlyNewGarments, ordersFrom, owed, readBack, sayDue, sayReminder, workerSaid,
   readStamp, sayDay, sayTime, stampOf,
 } from "/book.js";
+import { linesFrom, ordersFromLines } from "/notebook.js";
 import { drawTitle, orderIcon, startShop } from "/pixel.js";
 import { qrSvg } from "/qr.js";
-import { packTag } from "/tagdata.js";
+import { newKey, packTag } from "/tagdata.js";
 import { HINDI_EXAMPLES, SCREEN } from "/words.js";
 import { hush, listen, post, speak } from "/voice.js";
 
@@ -32,8 +33,9 @@ const asked = new Set();
 const written = (hindi) => (language === "en" ? english[hindi] ?? hindi : hindi);
 
 async function learnEnglish() {
-  const pieces = [{ kind: "name", text: draft?.customer }, ...[...(draft?.garments ?? []), ...orders].flatMap(({ customer, item, work }) => [
+  const pieces = [{ kind: "name", text: draft?.customer }, ...[...(draft?.garments ?? []), ...orders].flatMap(({ customer, item, work, notes = [] }) => [
     { kind: "name", text: customer }, { kind: "item", text: item }, ...work.map((job) => ({ kind: "work", text: job })),
+    ...notes.map(({ hindi }) => ({ kind: "work", text: hindi })),
   ])];
   const lines = [...new Map(pieces.map((piece) => [piece.text, piece])).values()]
     .filter(({ text: hindi }) => hindi && !english[hindi] && !asked.has(hindi)).slice(0, 12);
@@ -62,6 +64,7 @@ function chooseLanguage(next) {
   $("said").textContent = text.hint;
   $("how").textContent = `▶ ${text.how}`;
   if (!busy) micLooks(text.talk);
+  showPhoto();
   show();
   showHistory();
 }
@@ -120,7 +123,7 @@ function writeOrder(details, heard) {
 
 function saveDraft() {
   if (!draft?.customer || !draft.garments.length) return "अभी कुछ लिखने को नहीं है।";
-  const fresh = ordersFrom(draft, next);
+  const fresh = ordersFrom(draft, next).map((order) => ({ ...order, key: newKey() }));
   const later = /price|split/.test(draft.unclear?.what) ? " बाकी दाम बाद में बता दीजिए।" : "";
   list = "open";
   orders = [...orders, ...fresh];
@@ -235,6 +238,91 @@ $("mic").addEventListener("click", async () => {
   }
   await tell(reply);
 });
+
+// Photos of old notebook pages
+
+let lines = []; // Read from the photo and not saved yet.
+
+/** A phone's photo is several megabytes. This is large enough to read and quick to send. */
+async function smaller(file) {
+  const picture = await createImageBitmap(file);
+  const scale = Math.min(1, 1_800 / Math.max(picture.width, picture.height));
+  const canvas = Object.assign(document.createElement("canvas"), { width: picture.width * scale, height: picture.height * scale });
+  canvas.getContext("2d").drawImage(picture, 0, 0, canvas.width, canvas.height);
+  return new Promise((resolve, reject) => canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("No picture"))), "image/jpeg", 0.85));
+}
+
+async function readPage(getFile) {
+  if (busy) return;
+  busy = true;
+  hush();
+  shop.mood("thinking");
+  $("photo").querySelectorAll("button").forEach((one) => { one.disabled = true; });
+  $("said").textContent = text.reading;
+  let reply;
+  try {
+    const { rows } = await post("/api/page", await smaller(await getFile()));
+    lines = linesFrom(rows, orders, new Date());
+    reply = lines.length ? `${lines.length} ऑर्डर मिले। एक बार देख लीजिए, फिर लिख लूँगी।` : "इस फ़ोटो में ऑर्डर नहीं मिले। पन्ने का साफ़ फ़ोटो लीजिए।";
+  } catch (error) {
+    console.warn(error);
+    reply = error.status === 429 ? text.limit : "पन्ना पढ़ा नहीं गया। फिर से फ़ोटो लीजिए।";
+  }
+  busy = false;
+  shop.mood("idle");
+  showPhoto();
+  if (lines.length) $("photo").scrollIntoView({ behavior: "smooth" });
+  await tell(reply);
+}
+
+function lineBox(line) {
+  const cell = (name, type = "text") => {
+    const input = el("input", { type, value: line[name] || "", className: line.check.includes(name) ? "check" : "" });
+    if (type === "number") Object.assign(input, { min: 0, inputMode: "numeric" });
+    input.addEventListener("input", () => { line[name] = type === "number" ? Number(input.value) : input.value; input.className = ""; });
+    return el("label", { className: name }, text.cell[name], input);
+  };
+  const tick = el("input", { type: "checkbox", checked: line.wanted ??= !line.already });
+  tick.setAttribute("aria-label", `${line.customer} ${line.item}`);
+  const box = el("article", { className: "label line" }, tick, cell("customer"), cell("item"), cell("work"), cell("price", "number"), cell("paid", "number"), cell("due", "date"),
+    line.already && el("p", { className: "ask", textContent: text.already }));
+  const mark = () => { line.wanted = tick.checked; box.classList.toggle("unwanted", !tick.checked); };
+  tick.addEventListener("change", () => { mark(); countLines(); });
+  mark();
+  return box;
+}
+
+const countLines = () => {
+  const wanted = lines.filter((line) => line.wanted).length;
+  $("save-page").textContent = text.savePage(wanted);
+  $("save-page").disabled = !wanted;
+};
+
+function saveLines() {
+  const fresh = ordersFromLines(lines.filter(({ wanted }) => wanted), next, new Date(), newKey);
+  if (!fresh.length) return "किसका कपड़ा है और कौन सा, यह लिख दीजिए।";
+  undo = orders;
+  orders = [...orders, ...fresh];
+  next += fresh.length;
+  list = "open";
+  lines = [];
+  save();
+  showPhoto();
+  show();
+  return `${fresh.length} ऑर्डर लिख लिए।`;
+}
+
+function showPhoto() {
+  if (lines.length) {
+    $("photo").replaceChildren(el("h2", { textContent: text.fromPage(lines.length) }), el("p", { className: "nothing", textContent: text.checkPage }), ...lines.map(lineBox),
+      el("div", { className: "row" }, el("button", { id: "save-page", className: "main", click: press(saveLines) }), button(text.dropIt, () => { lines = []; showPhoto(); })));
+    return countLines();
+  }
+  const picker = el("input", { type: "file", accept: "image/*", hidden: true });
+  picker.addEventListener("change", () => picker.files[0] && readPage(async () => picker.files[0]));
+  $("photo").replaceChildren(el("div", { className: "row" }, button(text.photo, () => picker.click()),
+    button(text.sample, () => readPage(async () => (await fetch("/sample-page.jpg")).blob()))), picker);
+}
 
 function whatWentWrong(error) {
   if (error.name === "NotAllowedError") return "माइक बंद है। ब्राउज़र में माइक की इजाज़त दीजिए।";
@@ -453,13 +541,15 @@ function days(now) {
 function savedOrder(order, now) {
   const openIt = () => {
     openTags = [order.number];
-    orders = orders.map((one) => (one.number === order.number ? { ...one, tagOld: false } : one));
+    orders = orders.map((one) => (one.number === order.number ? { ...one, tagOld: false, key: one.key ?? newKey() } : one));
     save(); show();
     $("sheet").scrollIntoView({ behavior: "smooth" });
   };
   const move = (status) => press(() => change({ numbers: [order.number], status }));
   return label(order, now, {
     extra: [
+      ...(order.notes ?? []).map(({ at, hindi }) => el("p", { className: "said" }, el("b", { textContent: `${text.workerSaid}: ` }), written(hindi), " ",
+        el("small", { className: "soft", textContent: sayWhen(at, now) }))),
       order.tagOld && el("p", { className: "ask", textContent: text.tagOld }),
       isHere(order) && el("div", { className: "row" },
         order.work.length && button(text.showTag, openIt),
@@ -485,6 +575,34 @@ function checkReminders() {
   tell(reminder);
 }
 
+// Workers answer through the tags. Asking often keeps it lively, but a page left open all day must not use up the server.
+const HEARD = "awaaz-khata-heard";
+let touchedAt = Date.now();
+let askedAt = 0;
+["pointerdown", "keydown", "visibilitychange"].forEach((event) => addEventListener(event, () => { touchedAt = Date.now(); }, true));
+
+async function checkWorkers() {
+  const wait = Date.now() - touchedAt < 10 * 60_000 ? 5_000 : 60_000;
+  const keys = orders.filter((order) => order.key && isHere(order)).slice(-80).map(({ key }) => key);
+  if (document.hidden || busy || !keys.length || Date.now() - askedAt < wait) return;
+  askedAt = Date.now();
+  const { notes } = await post("/api/notes", { keys, after: Number(localStorage.getItem(HEARD) ?? 0) });
+  if (!notes.length || busy) return; // While the tailor is speaking, leave it for the next time.
+  localStorage.setItem(HEARD, notes.at(-1).id);
+  const news = [];
+  for (const note of notes) {
+    const result = workerSaid(orders, note, new Date());
+    orders = result.orders;
+    if (result.said) news.push(result.said);
+  }
+  if (!news.length) return;
+  undo = null; // Undoing would bring back a book from before the worker spoke.
+  save();
+  show();
+  await tell(news.join(" "));
+}
+
 chooseLanguage(language);
+setInterval(() => checkWorkers().catch((error) => console.warn("Could not ask what the workers said", error)), 1_000);
 setInterval(checkReminders, 5_000);
 checkReminders();

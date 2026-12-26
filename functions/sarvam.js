@@ -5,10 +5,12 @@ const BASE = "https://api.sarvam.ai";
 
 export const LANGUAGES = ["hi-IN", "en-IN", "bn-IN", "gu-IN", "kn-IN", "ml-IN", "mr-IN", "od-IN", "pa-IN", "ta-IN", "te-IN"];
 
+export const getSarvam = (env, path) => callSarvam(env, path);
+
 export async function callSarvam(env, path, body) {
-  const isForm = body instanceof FormData;
+  const isForm = !body || body instanceof FormData;
   const response = await fetch(BASE + path, {
-    method: "POST",
+    method: body ? "POST" : "GET",
     headers: {
       "api-subscription-key": env.SARVAM_API_KEY,
       ...(isForm ? {} : { "Content-Type": "application/json" }),

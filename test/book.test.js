@@ -1,8 +1,8 @@
 import { existsSync } from "node:fs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { changeOrder, changeOrders, cleanDraft, daySaid, numbersSaid, describeOrders, dueReminders, groupByDay, isSomeoneElse, isYes, LISTS, onlyNewGarments, ordersFrom, owed, readBack, readDay, sayDay, sayDue, sayReminder, sayTime, timesSaid } from "../site/book.js";
-import { packTag, unpackTag } from "../site/tagdata.js";
+import { changeOrder, changeOrders, cleanDraft, daySaid, numbersSaid, describeOrders, dueReminders, groupByDay, isSomeoneElse, isYes, LISTS, onlyNewGarments, ordersFrom, owed, readBack, readDay, sayDay, sayDue, sayReminder, sayTime, timesSaid, workerSaid } from "../site/book.js";
+import { newKey, packTag, unpackTag } from "../site/tagdata.js";
 import { STORY, VOICES } from "../site/story.js";
 import { SCREEN } from "../site/words.js";
 import { plainWords } from "../functions/tailorwords.js";
@@ -48,8 +48,26 @@ test("delivered but unpaid orders stay in the book", () => {
 });
 test("a tag comes back the same and carries no customer details", async () => {
   const packed = await packTag(neha);
-  assert.deepEqual(await unpackTag(packed), { number: 1, item: "नीला सूट", due: "2026-12-26", work: neha.work });
+  assert.deepEqual(await unpackTag(packed), { number: 1, item: "नीला सूट", due: "2026-12-26", work: neha.work, key: undefined });
+  const key = newKey();
+  assert.match(key, /^[\w-]{16}$/);
+  assert.equal((await unpackTag(await packTag({ ...neha, key }))).key, key);
   await assert.rejects(unpackTag("abcd"));
+});
+test("a worker's word reaches the right order", () => {
+  const orders = [{ ...neha, key: "a", status: "stitching" }, { ...neha, number: 2, item: "काली पैंट", key: "b", status: "stitching" }];
+  const done = workerSaid(orders, { key: "b", kind: "done", words: "হয়ে গেছে", hindi: "हो गया", at: 0 }, now);
+  assert.deepEqual(done.orders.map(({ status }) => status), ["stitching", "ready"]);
+  assert.match(done.said, /काली पैंट: तैयार है।$/);
+  assert.equal(workerSaid(done.orders, { key: "b", kind: "done" }, now).said, undefined);
+  assert.equal(workerSaid(done.orders, { key: "b", kind: "undone" }, now).orders[1].status, "stitching");
+  const note = workerSaid(orders, { key: "a", kind: "message", words: "নীল সুতো নেই", hindi: "नीला धागा नहीं है।", at: 0 }, now);
+  assert.equal(note.orders[0].status, "stitching");
+  assert.equal(note.orders[0].notes[0].hindi, "नीला धागा नहीं है।");
+  assert.match(note.said, /नीला धागा नहीं है।$/);
+  assert.deepEqual(workerSaid(note.orders, { key: "a", kind: "done" }, now).orders[0].notes, []);
+  assert.equal(workerSaid(orders, { key: "z", kind: "done" }, now).said, undefined);
+  assert.equal(workerSaid([{ ...orders[0], status: "delivered" }], { key: "a", kind: "undone" }, now).said, undefined);
 });
 test("numbers are compared across scripts", () => {
   assert.equal(numbersIn("হাতা ২ ইঞ্চি"), numbersIn("आस्तीन 2 इंच"));

@@ -1,14 +1,9 @@
 import { readDay, sayDay } from "/book.js";
 import { startGarment } from "/pixel.js";
 import { unpackTag } from "/tagdata.js";
-import { post, speak } from "/voice.js";
+import { LANGUAGES } from "/tagwords.js";
+import { hush, listen, post, speak } from "/voice.js";
 
-const LANGUAGES = {
-  "hi-IN": ["हिन्दी", "सब सुनिए"], "en-IN": ["English", "Listen to all"], "bn-IN": ["বাংলা", "সব শুনুন"], "gu-IN": ["ગુજરાતી", "બધું સાંભળો"],
-  "mr-IN": ["मराठी", "सगळं ऐका"], "pa-IN": ["ਪੰਜਾਬੀ", "ਸਭ ਸੁਣੋ"], "od-IN": ["ଓଡ଼ିଆ", "ସବୁ ଶୁଣନ୍ତୁ"],
-  "ta-IN": ["தமிழ்", "எல்லாம் கேளுங்கள்"], "te-IN": ["తెలుగు", "అన్నీ వినండి"], "kn-IN": ["ಕನ್ನಡ", "ಎಲ್ಲಾ ಕೇಳಿ"],
-  "ml-IN": ["മലയാളം", "എല്ലാം കേൾക്കൂ"],
-};
 const $ = (id) => document.getElementById(id);
 const done = new Set();
 let tag;
@@ -58,6 +53,7 @@ async function choose(code, aloud) {
   localStorage.setItem("tag-language", code);
   document.querySelectorAll("#languages button").forEach((b) => b.classList.toggle("main", b.dataset.code === code));
   $("all").hidden = true;
+  showReply();
   $("jobs").textContent = "…";
   try {
     const result = await post("/api/translate", {
@@ -68,7 +64,7 @@ async function choose(code, aloud) {
     lines = work;
     heading(result.sure[0] ? item : tag.item);
     showJobs(lines, result.sure.slice(1));
-    $("all").textContent = LANGUAGES[code][1];
+    $("all").textContent = LANGUAGES[code].all;
     $("all").hidden = false;
     if (aloud) await say(lines.join("\n"));
   } catch (error) {
@@ -78,17 +74,74 @@ async function choose(code, aloud) {
 }
 
 $("all").addEventListener("click", () => say(lines.join("\n")));
-$("languages").replaceChildren(...Object.entries(LANGUAGES).map(([code, [name]]) => {
+$("languages").replaceChildren(...Object.entries(LANGUAGES).map(([code, { name }]) => {
   const b = Object.assign(document.createElement("button"), { textContent: name, lang: code });
   b.dataset.code = code;
   b.addEventListener("click", () => choose(code, true));
   return b;
 }));
 
+// Sending word back to the shop
+
+let finished = false;
+let listening = null;
+let sending = false;
+const words = () => LANGUAGES[language ?? "hi-IN"];
+
+function showReply() {
+  $("reply").hidden = !tag?.key;
+  $("done").textContent = finished ? words().undone : words().done;
+  $("done").classList.toggle("main", !finished);
+  $("talk").classList.toggle("on", Boolean(listening));
+  $("talk").querySelector("span").textContent = listening ? words().listening : sending ? "…" : words().talk;
+}
+
+/** Tells the shop, then says aloud what was passed on, so a mistake can be put right at once. */
+async function send(what) {
+  if (sending) return;
+  sending = true;
+  hush();
+  showReply();
+  let answer;
+  try {
+    const message = await what();
+    const { kind } = message ? await post("/api/worker", { key: tag.key, ...message }) : { kind: "nothing" };
+    if (kind === "done" || kind === "undone") finished = kind === "done";
+    localStorage.setItem(`tag-finished-${tag.key}`, finished ? "yes" : "");
+    answer = { done: "toldDone", undone: "toldUndone", message: "told", nothing: "again" }[kind];
+  } catch (error) {
+    console.warn(error);
+    answer = "failed";
+  }
+  listening = null;
+  sending = false;
+  showReply();
+  $("sent").textContent = words()[answer];
+  await say(words()[answer]);
+}
+
+$("done").addEventListener("click", () => send(async () => ({ kind: finished ? "undone" : "done" })));
+$("talk").addEventListener("click", () => {
+  if (listening) return listening.stop();
+  send(async () => {
+    const spoken = language ?? "hi-IN";
+    listening = await listen((loudness) => $("talk").style.setProperty("--loud", loudness));
+    $("sent").textContent = "";
+    showReply();
+    const sound = await listening.sound;
+    listening = null;
+    showReply();
+    const said = sound && (await post(`/api/hear?language=${spoken}`, sound)).words;
+    return said && { words: said, language: spoken };
+  });
+});
+
 try {
   tag = await unpackTag(location.hash.slice(1));
   garment = startGarment($("garment"), tag.item);
   heading(tag.item);
+  finished = Boolean(tag.key && localStorage.getItem(`tag-finished-${tag.key}`));
+  showReply();
   if (language) choose(language, false); else showJobs(tag.work, tag.work.map(() => true));
 } catch {
   $("title").textContent = "यह टैग पढ़ा नहीं गया। दुकान से नया टैग माँगिए।";

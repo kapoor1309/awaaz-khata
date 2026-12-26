@@ -26,16 +26,20 @@ Built for the Sarvam Year-End Hackathon.
 1. The tailor says the order in Hindi or Hinglish: "कल नेहा के घर नीला सूट पहुँचाना है, आस्तीन दो इंच छोटी करनी है, 3 बजे याद दिला देना।"
 2. The app writes it down and reads it back. If the work has no size ("थोड़ी ढीली"), it asks how many inches while the customer is still in the shop.
 3. It makes a QR tag for the garment. The worker who stitches scans it and hears the work in their own language: Hindi, English, Bengali, Gujarati, Marathi, Punjabi, Odia, Tamil, Telugu, Kannada or Malayalam.
-4. It keeps orders under the day they were taken or the day they are due, with the time, the words that were said and every later change.
-5. It reminds the tailor on time, and answers questions such as "किसके पैसे बाकी हैं?"
+4. The worker answers through the same tag, by pressing "Work finished" or by speaking: "হয়ে গেছে" (it is done) marks the garment ready in the tailor's book, and "there is no blue thread" is read out to the tailor in Hindi.
+5. Old orders come in from paper: a photo of a notebook page becomes a list to check, with doubtful parts in yellow, and is saved only when the tailor says so. "Try a sample page" shows it without a notebook.
+6. It keeps orders under the day they were taken or the day they are due, with the time, the words that were said and every later change.
+7. It reminds the tailor on time, and answers questions such as "किसके पैसे बाकी हैं?"
 
 The talking is in Hindi. The screen can be in English or Hindi.
 
 ## Built with Sarvam
 
-- **Saaras** hears the tailor.
-- **Sarvam 105B** turns speech into orders, answers questions, and writes names and garments in other languages.
+- **Saaras** hears the tailor in Hindi, and the worker in eleven languages.
+- **Sarvam 105B** turns speech into orders, answers questions, tells "it is finished" from "the thread is finished", puts the worker's words into Hindi, and writes names and garments in other languages.
+- **Sarvam Prism** double-checks "it is finished". A garment is marked ready only if Prism and Sarvam 105B agree.
 - **Sarvam Translate** turns the work into the worker's language, and **Mayura** steps in when a translation looks wrong.
+- **Document AI** reads handwritten notebook pages, skips crossed-out lines, and says which parts it is unsure of.
 - **Bulbul** reads everything aloud in eleven languages: ten Indian languages and English.
 
 ## Mistakes it guards against
@@ -71,10 +75,13 @@ Each visitor and each day has a spending limit, set in `functions/limit.js`. If 
 ## Privacy
 
 Orders are kept in the tailor's own browser. The voice, and the list of open orders, go to Sarvam each time the tailor speaks.
-A tag holds only the garment, the work and the date. The customer's name and money are never on it.
+The photo of a notebook page goes to Sarvam to be read, and our server does not keep it.
+A tag holds only the garment, the work, the date and a random code. The customer's name and money are never on it.
+When a worker answers, the words and that code are kept on the server so the shop can read them, and are deleted once they are older than 30 days and another worker answers.
 To count usage, the website keeps a scrambled daily code for each visitor, never the address itself, and deletes it the next day the website is used.
 
 ## Not done yet
 
-- Reminders work only while the page is open.
+- Reminders and workers' answers arrive only while the page is open.
+- The tailor cannot yet answer a worker's question through the tag.
 - Clearing the browser's data deletes the orders. There is no backup.

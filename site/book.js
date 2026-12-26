@@ -558,6 +558,19 @@ export function describeNow(now) {
   return `${stampOf(now)}. Today (आज) ${name(day(0))}. Next days: ${[1, 2, 3, 4, 5, 6, 7].map((n) => name(day(n))).join(", ")}`;
 }
 
+/** What a worker told the tag. Returns the changed orders and what to say aloud, or nothing if it is no news. */
+export function workerSaid(orders, { key, kind, words: said, hindi, at }, now) {
+  const order = orders.find((one) => one.key === key && isHere(one));
+  if (!order) return { orders };
+  const status = { done: "ready", undone: "stitching" }[kind];
+  if (status && order.status === status) return { orders };
+  // Once it is finished, "the collar is left" is old news.
+  const next = status ? { ...changeOrder(order, { status }, now).order, ...(kind === "done" ? { notes: [] } : {}) }
+    : { ...order, notes: [...(order.notes ?? []), { at: stampOf(new Date(at)), said, hindi }].slice(-5) };
+  const news = { done: "तैयार है", undone: "अभी पूरा नहीं हुआ" }[kind] ?? hindi;
+  return { orders: orders.map((one) => (one === order ? next : one)), said: `कारीगर ने बताया। ${order.customer}, ${order.item}: ${/[।?!]$/.test(news) ? news : `${news}।`}` };
+}
+
 /** "शाम 5 बजे घर पहुँचाना है", so the reminder also tells by when. */
 export function sayReminder(order, now) {
   const when = order.due || order.dueTime ? sayDue(order, now) : "";

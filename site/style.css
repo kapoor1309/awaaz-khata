@@ -77,6 +77,21 @@ button:focus-visible, input:focus-visible, summary:focus-visible { outline: 4px 
 .record time { color: var(--soft); }
 .facts { display: flex; flex-wrap: wrap; gap: 2px 18px; color: var(--soft); }
 .label .row { clear: both; }
+#photo { margin: 0 4px; }
+#photo .nothing { margin: 0 0 18px; }
+button:disabled { opacity: .55; cursor: default; }
+.line { display: grid; grid-template-columns: 32px repeat(6, 1fr); gap: 10px 12px; }
+.line > input { width: 28px; height: 28px; margin: 24px 0 0; accent-color: var(--good); }
+.line label { color: var(--soft); font-size: 15px; grid-column: span 2; min-width: 0; }
+.line .customer, .line .item { grid-column: span 3; border: 0; padding: 0; margin: 0; }
+.line .work { grid-column: 2 / -1; }
+.line .price { grid-column: 2 / span 3; }
+.line .paid { grid-column: span 3; }
+.line .due { grid-column: 2 / -1; }
+.line label input { display: block; box-sizing: border-box; width: 100%; min-height: 40px; padding: 4px 8px; border: 2px solid #d9c9a3; border-radius: 0; background: #fff; color: var(--ink); font-size: 17px; }
+.line label input.check { background: #ffe58a; border-color: var(--gold-low); }
+.line .ask { grid-column: 2 / -1; }
+.line.unwanted label { opacity: .45; }
 .late, .ask { color: var(--thread); font-weight: 700; }
 .ready { color: var(--good); font-weight: 700; }
 .sheet { text-align: center; }
@@ -120,6 +135,12 @@ details { color: var(--paper); }
 .job { color: var(--ink); display: grid; grid-template-columns: 34px 1fr auto; gap: 14px; align-items: center; font-size: 23px; line-height: 1.4; }
 .job input { width: 32px; height: 32px; accent-color: var(--good); }
 .job button { background: var(--gold); }
+#reply { display: grid; gap: 18px; margin: 26px 4px 0; color: var(--paper); text-align: center; }
+#reply[hidden] { display: none; }
+#reply button { min-height: 64px; font-size: 21px; }
+#talk i { display: inline-block; width: 12px; height: 12px; margin-right: 12px; background: var(--thread); transform: scale(calc(1 + var(--loud, 0) * 1.5)); }
+#talk.on { background: var(--gold); }
+.said { margin-top: 12px; padding: 8px 12px; border-left: 4px solid var(--thread); clear: both; }
 .job.done span { text-decoration: line-through; opacity: .6; }
 
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }

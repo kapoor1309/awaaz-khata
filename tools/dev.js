@@ -4,6 +4,7 @@ import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { networkInterfaces } from "node:os";
 import { extname, join, normalize } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
 
@@ -11,8 +12,17 @@ const root = fileURLToPath(new URL("..", import.meta.url));
 const port = Number(process.env.PORT ?? 8790);
 const wifi = process.argv.includes("--wifi");
 const address = Object.values(networkInterfaces()).flat().find((n) => n.family === "IPv4" && !n.internal)?.address;
-const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".m4a": "audio/mp4", ".webmanifest": "application/json" };
+const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".m4a": "audio/mp4", ".jpg": "image/jpeg", ".webmanifest": "application/json" };
 process.loadEnvFile(join(root, ".env"));
+
+// Stands in for Cloudflare's database. It lives in memory, so it is empty after each restart.
+const sqlite = new DatabaseSync(":memory:");
+const prepare = (sql, values = []) => ({
+  bind: (...given) => prepare(sql, given),
+  all: async () => ({ results: sqlite.prepare(sql).all(...values) }),
+  run: async () => sqlite.prepare(sql).run(...values),
+});
+const DB = { prepare, batch: async (all) => { for (const one of all) await one.run(); } };
 
 async function answer(request, path) {
   if (path === "/api/address") return Response.json({ address: wifi && address ? `http://${address}:${port}` : "" });
@@ -21,7 +31,7 @@ async function answer(request, path) {
     if (request.method !== "POST") return new Response("Use POST", { status: 405 });
     const started = Date.now();
     const module = await import(`../functions/api/${name}.js`);
-    const response = await module.onRequestPost({ request, env: { ...process.env, LOCAL: "yes" } });
+    const response = await module.onRequestPost({ request, env: { ...process.env, LOCAL: "yes", DB } });
     console.log(`${name} ${response.status} ${Date.now() - started} ms`);
     return response;
   }
