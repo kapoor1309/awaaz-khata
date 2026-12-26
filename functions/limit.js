@@ -2,7 +2,7 @@
 // Costs are rough estimates in paise (100 paise = 1 rupee).
 // One spoken turn costs about half a rupee, so this is roughly 60 turns.
 export const EACH_PERSON = 3_000;
-export const EVERYONE = 15_000;
+export const EVERYONE = 25_000;
 
 const ADD = "ON CONFLICT (day, who) DO UPDATE SET paise = paise + excluded.paise RETURNING paise";
 

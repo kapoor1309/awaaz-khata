@@ -22,7 +22,10 @@ test("one person is stopped, and others are not", async () => {
 });
 test("all visitors together are stopped", async () => {
   const { env } = setUp();
-  for (let i = 0; i < EVERYONE / EACH_PERSON; i++) await spend(env, from(`3.3.3.${i}`), EACH_PERSON);
+  const people = Math.floor(EVERYONE / EACH_PERSON);
+  for (let i = 0; i < people; i++) await spend(env, from(`3.3.3.${i}`), EACH_PERSON);
+  const rest = EVERYONE % EACH_PERSON;
+  if (rest) await spend(env, from("3.3.3.99"), rest);
   await assert.rejects(spend(env, from("4.4.4.4"), 1), OverLimit);
 });
 test("someone over their limit does not use up everyone's budget", async () => {
